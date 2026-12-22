@@ -33,8 +33,8 @@
 #include "viewmodels/connection_view_model.h"
 #include "viewmodels/probe_picker_view_model.h"
 
-#include <QObject>
 #include <QList>
+#include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>

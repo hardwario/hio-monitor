@@ -28,6 +28,7 @@ namespace hwio::device {
 class BleSession;
 class ConsoleSession;
 class DeviceSession;
+class SimSession;
 
 namespace detail {
 struct BleSessionInternals;
@@ -102,6 +103,7 @@ public:
 private:
     friend class BleSession;
     friend class DeviceSession;
+    friend class SimSession; // plan 0029
     friend struct detail::BleSessionInternals;
     friend struct detail::SessionInternals;
 

@@ -21,8 +21,8 @@
 #include "hwio/device/session_registry.h"
 #include "hwio/device/shell_query.h"
 #include "hwio/device/sim_session.h"
-#include "hwio/hw/sim/sim_address.h"
 #include "hwio/hw/jlink/rtt_channel.h"
+#include "hwio/hw/sim/sim_address.h"
 #include "jlink_commands.h"
 #include "output.h"
 #include "probe_options.h"
@@ -161,8 +161,7 @@ openSim(device::SessionRegistry& registry, const std::string& address, bool auto
 Result<CommandResult> runConsoleOn(const Context& context, device::ConsoleSession& session,
                                    const ConsoleOptions& options, bool announceProbe,
                                    const std::string& connectingText,
-                                   std::chrono::milliseconds connectTimeout,
-                                   std::string humanText);
+                                   std::chrono::milliseconds connectTimeout, std::string humanText);
 
 // ---- console --------------------------------------------------------------------------------
 
@@ -178,10 +177,10 @@ Result<CommandResult> console(const Context& context, const GlobalOptions& globa
         if (!session) {
             return std::unexpected(std::move(session).error());
         }
-        return runConsoleOn(context, **session, options, false,
-                            std::format("Connecting to the simulator at {}...",
-                                        (*session)->identity().id),
-                            simConnectTimeout, std::string());
+        return runConsoleOn(
+            context, **session, options, false,
+            std::format("Connecting to the simulator at {}...", (*session)->identity().id),
+            simConnectTimeout, std::string());
     }
     auto location = locateJLinkLibrary(globals);
     if (!location) {
@@ -234,9 +233,8 @@ Result<CommandResult> runConsoleOn(const Context& context, device::ConsoleSessio
         return error;
     };
     view.printStatus(connectingText);
-    if (const Status connected =
-            waitForConsoleConnection(consoleContext, session, view, options.autoReconnect,
-                                     connectTimeout);
+    if (const Status connected = waitForConsoleConnection(consoleContext, session, view,
+                                                          options.autoReconnect, connectTimeout);
         !connected) {
         return std::unexpected(withReason(connected.error()));
     }

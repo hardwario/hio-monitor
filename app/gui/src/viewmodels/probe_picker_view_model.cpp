@@ -37,8 +37,7 @@ namespace hwio::gui {
 
 ProbePickerViewModel::ProbePickerViewModel(ProbeScanner* scanner,
                                            std::function<int(std::uint32_t)> tabUsingProbe,
-                                           std::function<bool()> simulatorEnabled,
-                                           QObject* parent)
+                                           std::function<bool()> simulatorEnabled, QObject* parent)
     : QAbstractListModel(parent), m_scanner(scanner), m_tabUsingProbe(std::move(tabUsingProbe)),
       m_simulatorEnabled(std::move(simulatorEnabled)) {
     const auto all = device::ProfileRegistry::all();

@@ -53,9 +53,9 @@ struct SimHello {
     std::string banner;
 };
 
-using SimSessionEvent = std::variant<ConsoleLine, ConnectionEvent, Warning, SimPromptSeen,
-                                     SimConsoleFileChanged, SimLineRejected, SimIdentityAdopted,
-                                     SimHello>;
+using SimSessionEvent =
+    std::variant<ConsoleLine, ConnectionEvent, Warning, SimPromptSeen, SimConsoleFileChanged,
+                 SimLineRejected, SimIdentityAdopted, SimHello>;
 
 // When the queue is full only device output lines are dropped (as DeviceSession, review R10).
 [[nodiscard]] inline bool isDroppableSimEvent(const SimSessionEvent& event) {
@@ -105,8 +105,7 @@ public:
     void sendLine(std::string line, std::uint64_t origin);
     void reconnect();
     void reset();
-    void setFirmwareIdentity(const std::optional<FirmwareIdentity>& identity,
-                             std::uint64_t attach);
+    void setFirmwareIdentity(const std::optional<FirmwareIdentity>& identity, std::uint64_t attach);
 
     // sim::ISimLinkHandler
     void onReady(const sim::Hello& hello) override;

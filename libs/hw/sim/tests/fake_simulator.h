@@ -59,8 +59,8 @@ public:
             ++m_accepted;
             QObject::connect(client, &QTcpSocket::readyRead, client, [this, client] {
                 const QByteArray data = client->readAll();
-                auto frames = m_decoder.feed(
-                    std::as_bytes(std::span(data.constData(), static_cast<std::size_t>(data.size()))));
+                auto frames = m_decoder.feed(std::as_bytes(
+                    std::span(data.constData(), static_cast<std::size_t>(data.size()))));
                 if (frames) {
                     m_received.insert(m_received.end(), frames->begin(), frames->end());
                 }

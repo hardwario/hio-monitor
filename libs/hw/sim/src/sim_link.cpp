@@ -100,8 +100,8 @@ void SimLink::onReadyRead() {
         if (read <= 0) {
             return;
         }
-        auto frames = m_decoder.feed(
-            std::as_bytes(std::span(chunk).first(static_cast<std::size_t>(read))));
+        auto frames =
+            m_decoder.feed(std::as_bytes(std::span(chunk).first(static_cast<std::size_t>(read))));
         if (!frames) {
             fail(std::move(frames).error());
             return;
@@ -157,10 +157,9 @@ Status SimLink::write(std::string_view bytes) {
     }
     const qint64 written = m_socket.write(bytes.data(), static_cast<qint64>(bytes.size()));
     if (written != static_cast<qint64>(bytes.size())) {
-        return std::unexpected(makeError(
-            ErrorCode::SimDisconnected,
-            std::format("{}: write failed: {}", m_address.text(),
-                        m_socket.errorString().toStdString())));
+        return std::unexpected(makeError(ErrorCode::SimDisconnected,
+                                         std::format("{}: write failed: {}", m_address.text(),
+                                                     m_socket.errorString().toStdString())));
     }
     return {};
 }

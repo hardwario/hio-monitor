@@ -195,7 +195,7 @@ private:
     SettingsStore* m_settings; // non-owning, owned by AppViewModel (outlives the tabs)
     ConnectionOptions m_options;
     std::optional<std::uint32_t> m_serial;
-    QString m_simAddress; // plan 0029: non-empty in a simulator tab
+    QString m_simAddress;      // plan 0029: non-empty in a simulator tab
     bool m_remembered = false; // the probe has stored options
     QString m_product;
     std::optional<device::ConnectionEvent> m_connection;

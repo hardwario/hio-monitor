@@ -1,8 +1,8 @@
 #pragma once
 
 // SessionKey - what a session of this process is bound to (ADR-0083, plan 0011 B2): a J-Link
-// probe by serial number, a Bluetooth device by its id or a simulator by its address (plan 0029). One session per key; J-Link and BLE
-// sessions share SessionRegistry::maxSessions.
+// probe by serial number, a Bluetooth device by its id or a simulator by its address (plan 0029).
+// One session per key; J-Link and BLE sessions share SessionRegistry::maxSessions.
 
 #include "hwio/hw/ble/types.h"
 

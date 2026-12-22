@@ -28,9 +28,9 @@ void appendHeader(std::string& out, std::uint8_t kind, std::size_t length) {
 
 Result<std::string> encodeFrame(FrameKind kind, std::string_view data) {
     if (data.size() > maxFrameData) {
-        return std::unexpected(
-            makeError(ErrorCode::UsageInvalidArgument,
-                      std::format("frame data of {} bytes (at most {})", data.size(), maxFrameData)));
+        return std::unexpected(makeError(
+            ErrorCode::UsageInvalidArgument,
+            std::format("frame data of {} bytes (at most {})", data.size(), maxFrameData)));
     }
     std::string out;
     out.reserve(frameHeaderSize + data.size());
@@ -91,9 +91,10 @@ Result<std::vector<Frame>> FrameDecoder::feed(std::span<const std::byte> bytes) 
         if (m_size < wanted) {
             break;
         }
-        frames.push_back(Frame{.kind = static_cast<std::uint8_t>(m_buffer[0]),
-                               .data = std::string(std::string_view(m_buffer.data(), wanted)
-                                                       .substr(frameHeaderSize))});
+        frames.push_back(Frame{
+            .kind = static_cast<std::uint8_t>(m_buffer[0]),
+            .data =
+                std::string(std::string_view(m_buffer.data(), wanted).substr(frameHeaderSize))});
         m_size = 0;
     }
     return frames;

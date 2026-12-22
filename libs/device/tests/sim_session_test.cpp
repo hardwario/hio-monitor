@@ -21,8 +21,8 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -88,10 +88,9 @@ struct Lines {
                              all.insert(all.end(), received.begin(), received.end());
                          });
         QObject::connect(&session, &SimSession::promptSeen, &session, [this] { ++prompts; });
-        QObject::connect(&session, &SimSession::connectionChanged, &session,
-                         [this](const hwio::device::ConnectionEvent& event) {
-                             states.push_back(event.state);
-                         });
+        QObject::connect(
+            &session, &SimSession::connectionChanged, &session,
+            [this](const hwio::device::ConnectionEvent& event) { states.push_back(event.state); });
     }
     [[nodiscard]] std::vector<std::string> texts(Channel channel) const {
         std::vector<std::string> out;
@@ -148,16 +147,16 @@ TEST_F(SimSessionTest, CommandEchoPromptAndLog) {
     ASSERT_TRUE(waitFor([&] { return simulator.terminalReceived() == "kernel uptime\r\n"; }));
     simulator.terminal("kernel uptime\r\nUptime: 8460 ms\r\nfdk:~$ ");
     simulator.log("[00:00:06.858,000] <inf> app: hello\r\n");
-    ASSERT_TRUE(waitFor([&] { return lines.prompts == 1 && lines.texts(Channel::Log).size() == 1; }));
+    ASSERT_TRUE(
+        waitFor([&] { return lines.prompts == 1 && lines.texts(Channel::Log).size() == 1; }));
     // The session's own echo (In) and the output; the shell's echo is dropped.
     EXPECT_EQ(lines.texts(Channel::Shell),
               (std::vector<std::string>{"kernel uptime", "Uptime: 8460 ms"}));
     ASSERT_GE(lines.all.size(), 1U);
     EXPECT_EQ(lines.all.front().dir, Direction::In);
     EXPECT_EQ(lines.texts(Channel::Log).front(), "[00:00:06.858,000] <inf> app: hello");
-    const auto log = std::ranges::find_if(lines.all, [](const ConsoleLine& line) {
-        return line.channel == Channel::Log;
-    });
+    const auto log = std::ranges::find_if(
+        lines.all, [](const ConsoleLine& line) { return line.channel == Channel::Log; });
     EXPECT_EQ(log->level, hwio::device::LogLevel::Info);
     EXPECT_EQ((*session)->shellBusyFor(), 0ms);
 }
@@ -226,12 +225,12 @@ TEST_F(SimSessionTest, ResetReconnectsWithoutAutoReconnect) {
     lines.attach(**session);
     ASSERT_TRUE(hwio::device::waitUntilConnected(**session, 5s));
     ASSERT_TRUE((*session)->reset());
-    ASSERT_TRUE(waitFor([&] {
-        return !simulator.received().empty() && simulator.received().back().kind == 'R';
-    }));
+    ASSERT_TRUE(waitFor(
+        [&] { return !simulator.received().empty() && simulator.received().back().kind == 'R'; }));
     simulator.dropClient(); // the warm reboot closes the connection (ADR-0212)
     ASSERT_TRUE(waitFor([&] { return simulator.accepted() == 2 && lines.states.size() >= 3; }));
-    ASSERT_TRUE(waitFor([&] { return (*session)->connection().state == ConnectionState::Connected; }));
+    ASSERT_TRUE(
+        waitFor([&] { return (*session)->connection().state == ConnectionState::Connected; }));
     EXPECT_EQ(lines.states.at(lines.states.size() - 2), ConnectionState::Disconnected);
     EXPECT_EQ((*session)->connection().attach, 2U);
 }
@@ -245,7 +244,8 @@ TEST_F(SimSessionTest, AutoReconnectAfterLoss) {
     ASSERT_TRUE(hwio::device::waitUntilConnected(**session, 5s));
     simulator.dropClient();
     ASSERT_TRUE(waitFor([&] { return simulator.accepted() == 2; }));
-    ASSERT_TRUE(waitFor([&] { return (*session)->connection().state == ConnectionState::Connected; }));
+    ASSERT_TRUE(
+        waitFor([&] { return (*session)->connection().state == ConnectionState::Connected; }));
 }
 
 TEST_F(SimSessionTest, LossWithoutAutoReconnectStaysDisconnected) {
@@ -262,7 +262,8 @@ TEST_F(SimSessionTest, LossWithoutAutoReconnectStaysDisconnected) {
     hwio::device::test::spin(300ms);
     EXPECT_EQ(simulator.accepted(), 1);
     ASSERT_TRUE((*session)->reconnect());
-    ASSERT_TRUE(waitFor([&] { return (*session)->connection().state == ConnectionState::Connected; }));
+    ASSERT_TRUE(
+        waitFor([&] { return (*session)->connection().state == ConnectionState::Connected; }));
 }
 
 TEST_F(SimSessionTest, ProtocolMismatchStops) {

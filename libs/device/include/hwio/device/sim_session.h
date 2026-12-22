@@ -138,7 +138,7 @@ private:
 
     SessionRegistry* m_registry;
     std::unique_ptr<detail::SimSessionInternals> m_internals;
-    QThread m_thread;                           // ADR-0210; joined in closeNow()
+    QThread m_thread;                            // ADR-0210; joined in closeNow()
     std::unique_ptr<detail::SimWorker> m_worker; // lives on m_thread until it is joined
     std::atomic<bool> m_wakePending{false};
     ConnectionEvent m_connection;

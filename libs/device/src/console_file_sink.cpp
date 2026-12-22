@@ -68,8 +68,7 @@ QDateTime toDateTime(std::chrono::system_clock::time_point time) {
 std::string simFileId(std::string_view address) {
     std::string out(address);
     std::ranges::replace_if(
-        out, [](char c) { return c == ':' || c == '[' || c == ']' || c == '/' || c == '\\'; },
-        '_');
+        out, [](char c) { return c == ':' || c == '[' || c == ']' || c == '/' || c == '\\'; }, '_');
     return out;
 }
 

@@ -46,12 +46,8 @@ QVariant PageListModel::data(const QModelIndex& index, int role) const {
 }
 
 QHash<int, QByteArray> PageListModel::roleNames() const {
-    return {{PageIdRole, "pageId"},
-            {TitleRole, "title"},
-            {IconRole, "iconName"},
-            {QmlRole, "qmlUrl"},
-            {GlobalRole, "isGlobal"},
-            {NeedsJLinkRole, "needsJLink"}};
+    return {{PageIdRole, "pageId"}, {TitleRole, "title"},     {IconRole, "iconName"},
+            {QmlRole, "qmlUrl"},    {GlobalRole, "isGlobal"}, {NeedsJLinkRole, "needsJLink"}};
 }
 
 QString PageListModel::title(const QString& pageId) const {

@@ -10,10 +10,12 @@
 #include "hwio/device/probe_lock.h"
 #include "hwio/device/profile.h"
 #include "hwio/device/session_registry.h"
+#include "hwio/device/sim_session.h"
 #include "hwio/hw/jlink/library_locator.h"
 #include "hwio/hw/jlink/probe_enumerator.h"
 #include "hwio/hw/jlink/types.h"
 #include "hwio/hw/nrfutil/nrfutil.h"
+#include "hwio/hw/sim/sim_address.h"
 #include "hwio/mcp/offload.h"
 #include "hwio/mcp/request_context.h"
 #include "hwio/mcp/tools/device_provider.h"
@@ -21,9 +23,6 @@
 #include <QLoggingCategory>
 #include <QMetaObject>
 #include <QObject>
-#include "hwio/device/sim_session.h"
-#include "hwio/hw/sim/sim_address.h"
-
 #include <QPointer>
 #include <QString>
 #include <Qt>
@@ -148,15 +147,15 @@ std::vector<DeviceEntry> CliDeviceProvider::list() {
     std::vector<DeviceEntry> entries;
     entries.reserve(m_sessions.size() + m_probes.size());
     for (const auto& [id, entry] : m_sessions) {
-        entries.push_back(DeviceEntry{.id = id,
-                                      .kind = std::string(device::transportId(
-                                          entry.session->identity().transport)),
-                                      .displayName = entry.session->identity().displayName,
-                                      .profileId = std::string(entry.session->profile().id),
-                                      .state = DeviceEntry::State::Open,
-                                      .owner = std::nullopt,
-                                      .connection = entry.session->connection(),
-                                      .openedByMcp = true});
+        entries.push_back(DeviceEntry{
+            .id = id,
+            .kind = std::string(device::transportId(entry.session->identity().transport)),
+            .displayName = entry.session->identity().displayName,
+            .profileId = std::string(entry.session->profile().id),
+            .state = DeviceEntry::State::Open,
+            .owner = std::nullopt,
+            .connection = entry.session->connection(),
+            .openedByMcp = true});
     }
     for (const CachedProbe& probe : m_probes) {
         std::string id = std::format("{}{}", jlinkPrefix, probe.serialNumber);

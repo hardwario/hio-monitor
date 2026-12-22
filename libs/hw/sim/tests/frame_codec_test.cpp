@@ -109,7 +109,8 @@ TEST(SimFrameCodec, OversizeFrameFailsUntilReset) {
 
 TEST(SimFrameCodec, MaxFrameIsAccepted) {
     FrameDecoder decoder;
-    const auto frames = decoder.feed(bytesOf(frame('L', std::string(hwio::sim::maxFrameData, 'l'))));
+    const auto frames =
+        decoder.feed(bytesOf(frame('L', std::string(hwio::sim::maxFrameData, 'l'))));
     ASSERT_TRUE(frames);
     ASSERT_EQ(frames->size(), 1U);
     EXPECT_EQ((*frames)[0].data.size(), hwio::sim::maxFrameData);

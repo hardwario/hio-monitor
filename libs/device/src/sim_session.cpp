@@ -1,6 +1,7 @@
 #include "hwio/device/sim_session.h"
 
 #include "hwio/core/error.h"
+#include "hwio/core/json.h"
 #include "hwio/core/log.h"
 #include "hwio/core/result.h"
 #include "hwio/core/version.h"
@@ -260,9 +261,9 @@ void SimWorker::openSink() {
     const std::string header =
         std::format("Console: {}, simulator {}, hwio {}", m_config.profile->displayName,
                     m_config.address.text(), buildInfo().version);
-    auto sink = ConsoleFileSink::open(*m_config.consoleFile,
-                                      SimKey{.address = m_config.address.text()}, header,
-                                      std::chrono::system_clock::now());
+    auto sink =
+        ConsoleFileSink::open(*m_config.consoleFile, SimKey{.address = m_config.address.text()},
+                              header, std::chrono::system_clock::now());
     if (!sink) {
         warn(std::move(sink).error());
         return;
@@ -364,13 +365,13 @@ void SimWorker::onDown(Error error) {
                 .arg(address)
                 .toStdString();
     } else if (error.code == ErrorCode::SimDisconnected) {
-        error.message = (m_afterReset ? QCoreApplication::translate(
-                                            "hwio::device", "The simulator at %1 is restarting.")
-                                      : QCoreApplication::translate(
-                                            "hwio::device",
-                                            "The connection to the simulator at %1 was lost."))
-                            .arg(address)
-                            .toStdString();
+        error.message =
+            (m_afterReset
+                 ? QCoreApplication::translate("hwio::device", "The simulator at %1 is restarting.")
+                 : QCoreApplication::translate("hwio::device",
+                                               "The connection to the simulator at %1 was lost."))
+                .arg(address)
+                .toStdString();
     }
     m_pendingEchoes.clear();
     const bool initial = !m_everConnected && m_attempts <= 1;
@@ -390,9 +391,8 @@ void SimWorker::onDown(Error error) {
 
 // ---- open ---------------------------------------------------------------------------------------
 
-Result<std::unique_ptr<SimSession>> openSimSession(SessionRegistry& registry,
-                                                   SimSessionOptions options,
-                                                   SimSessionTiming timing) {
+Result<std::unique_ptr<SimSession>>
+openSimSession(SessionRegistry& registry, SimSessionOptions options, SimSessionTiming timing) {
     return SimSessionInternals::open(registry, std::move(options), timing);
 }
 
@@ -450,8 +450,8 @@ Result<std::unique_ptr<SimSession>> SimSessionInternals::open(SessionRegistry& r
                                                .consoleFileDir = options.consoleFileDir};
     }
 
-    auto session = std::make_unique<SimSession>(SimSession::Passkey{}, registry,
-                                                std::move(internals));
+    auto session =
+        std::make_unique<SimSession>(SimSession::Passkey{}, registry, std::move(internals));
     SimSession* facade = session.get();
     SimSessionInternals& state = *facade->m_internals;
     // The wake function runs on the worker thread; detach() (closeNow) stops it before the facade
@@ -465,9 +465,9 @@ Result<std::unique_ptr<SimSession>> SimSessionInternals::open(SessionRegistry& r
     registry.add(facade);
     SimWorker* worker = facade->m_worker.get();
     QMetaObject::invokeMethod(worker, [worker] { worker->start(); }, Qt::QueuedConnection);
-    qCInfo(log::lcDevice).noquote() << QStringLiteral("Session opened: %1 on the simulator %2")
-                                           .arg(toQString(options.profile->id),
-                                                toQString(options.address.text()));
+    qCInfo(log::lcDevice).noquote()
+        << QStringLiteral("Session opened: %1 on the simulator %2")
+               .arg(toQString(options.profile->id), toQString(options.address.text()));
     return session;
 }
 
@@ -506,8 +506,7 @@ void SimSession::closeNow() {
             detail::SimWorker* worker = m_worker.get();
             QThread* owner = thread();
             QMetaObject::invokeMethod(
-                worker, [worker, owner] { worker->shutdown(owner); },
-                Qt::BlockingQueuedConnection);
+                worker, [worker, owner] { worker->shutdown(owner); }, Qt::BlockingQueuedConnection);
             m_thread.quit();
             m_thread.wait();
         }
@@ -537,9 +536,9 @@ Status SimSession::sendLine(std::string line) {
             {}));
     }
     if (m_linesInFlight + heldLineCount() >= maxLinesInFlight) {
-        return std::unexpected(
-            makeError(ErrorCode::InternalQueueFull,
-                      std::format("{} lines are not written yet", m_linesInFlight + heldLineCount())));
+        return std::unexpected(makeError(
+            ErrorCode::InternalQueueFull,
+            std::format("{} lines are not written yet", m_linesInFlight + heldLineCount())));
     }
     if (Status held; holdLine(line, held)) {
         return held; // plan 0021: a shell query runs (ADR-0175)
@@ -547,7 +546,8 @@ Status SimSession::sendLine(std::string line) {
     const std::uint64_t origin = sendingOrigin();
     detail::SimWorker* worker = m_worker.get();
     QMetaObject::invokeMethod(
-        worker, [worker, line = std::move(line), origin]() mutable {
+        worker,
+        [worker, line = std::move(line), origin]() mutable {
             worker->sendLine(std::move(line), origin);
         },
         Qt::QueuedConnection);

@@ -1235,8 +1235,7 @@ constexpr std::array defaultTexts{
         .code = ErrorCode::SimConnectFailed,
         .message = QT_TRANSLATE_NOOP3("hwio::core", "Could not connect to the simulator.",
                                       "sim.connect_failed message"),
-        .cause = QT_TRANSLATE_NOOP3("hwio::core",
-                                    "No simulator listens on this address and port.",
+        .cause = QT_TRANSLATE_NOOP3("hwio::core", "No simulator listens on this address and port.",
                                     "sim.connect_failed cause"),
         .suggestion = QT_TRANSLATE_NOOP3(
             "hwio::core",
@@ -1259,9 +1258,9 @@ constexpr std::array defaultTexts{
     },
     DefaultTexts{
         .code = ErrorCode::SimProtocolMismatch,
-        .message = QT_TRANSLATE_NOOP3("hwio::core",
-                                      "The simulator speaks another console protocol.",
-                                      "sim.protocol_mismatch message"),
+        .message =
+            QT_TRANSLATE_NOOP3("hwio::core", "The simulator speaks another console protocol.",
+                               "sim.protocol_mismatch message"),
         .cause = QT_TRANSLATE_NOOP3(
             "hwio::core",
             "The simulator and this application are from releases that do not match, or the "
