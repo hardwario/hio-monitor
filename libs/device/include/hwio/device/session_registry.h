@@ -33,6 +33,7 @@ class SimSession;
 namespace detail {
 struct BleSessionInternals;
 struct SessionInternals;
+struct SimSessionInternals;
 } // namespace detail
 
 struct RegistryOptions {
@@ -106,6 +107,7 @@ private:
     friend class SimSession; // plan 0029
     friend struct detail::BleSessionInternals;
     friend struct detail::SessionInternals;
+    friend struct detail::SimSessionInternals;
 
     void add(ConsoleSession* session);
     void remove(ConsoleSession* session) noexcept;
