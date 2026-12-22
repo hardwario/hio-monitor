@@ -5,7 +5,8 @@
 //
 // The tools never own sessions. The CLI's CliDeviceProvider owns the sessions it opened (at most
 // SessionRegistry::maxSessions); the GUI's provider (plan 0014) maps devices to its tabs. Device
-// ids are the session keys as strings: "jlink:<SN>" or "ble:<BleDeviceId>" (ADR-0098).
+// ids are the session keys as strings: "jlink:<SN>", "ble:<BleDeviceId>" (ADR-0098) or
+// "sim:<HOST>:<PORT>" (ADR-0209).
 //
 // DeviceRef holds QPointers: a GUI tab can close at any time, so every tool handler checks them on
 // each step and ends with mcp.device_not_open when they are gone. DeviceRef::jlink is null for BLE
@@ -39,8 +40,8 @@
 namespace hwio::mcp::tools {
 
 struct DeviceEntry {
-    std::string id;          // "jlink:<SN>" | "ble:<id>" (ADR-0098; SessionKey ProbeKey/BleKey)
-    std::string kind;        // "jlink" | "ble"
+    std::string id;          // "jlink:<SN>" | "ble:<id>" | "sim:<host:port>" (ADR-0098, ADR-0209)
+    std::string kind;        // "jlink" | "ble" | "sim"
     std::string displayName; // "J-Link 801000001", "CHESTER-ABC123"
     std::string profileId;   // "chester"; empty when unknown (a probe that is not open)
     enum class State : std::uint8_t {
@@ -65,7 +66,7 @@ struct DeviceRef {
 // What `connect` asks the provider to open (not sketched by the plan; fields follow the connect
 // tool's arguments, ADR-0098).
 struct OpenRequest {
-    std::string id;                    // "jlink:<SN>" | "ble:<id>"
+    std::string id;                    // "jlink:<SN>" | "ble:<id>" | "sim:<host:port>"
     std::string profileId;             // empty = the provider's default ("chester")
     std::string targetId;              // empty = the profile's first target ("app")
     std::optional<int> speedKhz;       // J-Link only; nullopt = the provider's default

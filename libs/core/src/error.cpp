@@ -144,6 +144,9 @@ consteval bool isEnumerator(ErrorCode code) {
     case ErrorCode::McpToFileNotAllowed:
     case ErrorCode::CliFileIsSymlink:
     case ErrorCode::UsbWorldAccessible:
+    case ErrorCode::SimConnectFailed:
+    case ErrorCode::SimDisconnected:
+    case ErrorCode::SimProtocolMismatch:
         return true;
     }
     return false;
@@ -1226,6 +1229,48 @@ constexpr std::array defaultTexts{
             "then reconnect the J-Link. A J-Link Software update may install the rule again.",
             "usb.world_accessible suggestion"),
         .wizard = WizardId::FirstRunSetup,
+    },
+    // Plan 0029 (ADR-0208, ADR-0211): the simulator transport.
+    DefaultTexts{
+        .code = ErrorCode::SimConnectFailed,
+        .message = QT_TRANSLATE_NOOP3("hwio::core", "Could not connect to the simulator.",
+                                      "sim.connect_failed message"),
+        .cause = QT_TRANSLATE_NOOP3("hwio::core",
+                                    "No simulator listens on this address and port.",
+                                    "sim.connect_failed cause"),
+        .suggestion = QT_TRANSLATE_NOOP3(
+            "hwio::core",
+            "Start the simulator with a console port, for example zephyr.exe --rt "
+            "--console-port=4242 (just sim-run in the CHESTER FDK).",
+            "sim.connect_failed suggestion"),
+        .wizard = std::nullopt,
+    },
+    DefaultTexts{
+        .code = ErrorCode::SimDisconnected,
+        .message = QT_TRANSLATE_NOOP3("hwio::core", "The connection to the simulator was lost.",
+                                      "sim.disconnected message"),
+        .cause = QT_TRANSLATE_NOOP3("hwio::core", "The simulator was restarted or stopped.",
+                                    "sim.disconnected cause"),
+        .suggestion = QT_TRANSLATE_NOOP3(
+            "hwio::core",
+            "Start the simulator again; the console reconnects automatically if enabled.",
+            "sim.disconnected suggestion"),
+        .wizard = std::nullopt,
+    },
+    DefaultTexts{
+        .code = ErrorCode::SimProtocolMismatch,
+        .message = QT_TRANSLATE_NOOP3("hwio::core",
+                                      "The simulator speaks another console protocol.",
+                                      "sim.protocol_mismatch message"),
+        .cause = QT_TRANSLATE_NOOP3(
+            "hwio::core",
+            "The simulator and this application are from releases that do not match, or the "
+            "port belongs to another program.",
+            "sim.protocol_mismatch cause"),
+        .suggestion = QT_TRANSLATE_NOOP3(
+            "hwio::core", "Update the CHESTER FDK or this application, and check the port.",
+            "sim.protocol_mismatch suggestion"),
+        .wizard = std::nullopt,
     },
 };
 

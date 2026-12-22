@@ -126,6 +126,10 @@ enum class ErrorCode : std::uint8_t {
     McpToFileNotAllowed, // ADR-0182
     CliFileIsSymlink,    // review L-17
     UsbWorldAccessible,  // review round 1, R1 (ADR-0185 amendment)
+    // Simulator transport (plan/features/0029-sim-transport.md, ADR-0208)
+    SimConnectFailed,
+    SimDisconnected,
+    SimProtocolMismatch,
 };
 
 // Wizards the UI can offer to fix an error (M4). Serialized as kebab-case ids.
@@ -399,6 +403,15 @@ inline constexpr std::array errorTable{
     ErrorInfo{.code = ErrorCode::UsbWorldAccessible,
               .id = "usb.world_accessible",
               .category = ErrorCategory::Probe},
+    ErrorInfo{.code = ErrorCode::SimConnectFailed,
+              .id = "sim.connect_failed",
+              .category = ErrorCategory::Target},
+    ErrorInfo{.code = ErrorCode::SimDisconnected,
+              .id = "sim.disconnected",
+              .category = ErrorCategory::Target},
+    ErrorInfo{.code = ErrorCode::SimProtocolMismatch,
+              .id = "sim.protocol_mismatch",
+              .category = ErrorCategory::Target},
 };
 
 // Compile-time checks of errorTable (ids unique and well-formed, index == enum value, every

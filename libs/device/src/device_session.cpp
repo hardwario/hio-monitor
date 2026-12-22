@@ -131,6 +131,8 @@ std::string_view transportId(Transport transport) noexcept {
         return "jlink";
     case Transport::Ble:
         return "ble";
+    case Transport::Sim:
+        return "sim";
     }
     return "jlink";
 }

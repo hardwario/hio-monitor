@@ -20,6 +20,8 @@
 #include "hwio/device/profile.h"
 #include "hwio/device/session_registry.h"
 #include "hwio/device/shell_query.h"
+#include "hwio/device/sim_session.h"
+#include "hwio/hw/sim/sim_address.h"
 #include "hwio/hw/jlink/rtt_channel.h"
 #include "jlink_commands.h"
 #include "output.h"
@@ -78,6 +80,7 @@ struct ConsoleOptions {
     bool autoReconnect = false;
     double lingerSeconds = 1.0;
     bool noSuggestions = false; // plan 0021: overrides console/suggestions for one run
+    std::string sim;            // plan 0029 (ADR-0209): HOST:PORT of a simulator, no J-Link
 };
 
 struct CommandOptions {
@@ -87,6 +90,7 @@ struct CommandOptions {
     std::string consoleFile;
     bool consoleFileGiven = false;
     std::string command;
+    std::string sim; // plan 0029 (ADR-0209)
 };
 
 const device::TargetProfile& chesterApp() {
@@ -131,12 +135,53 @@ void warnAboutSlowSpeed(const Context& context, std::optional<int> speedKhz) {
     }
 }
 
+// ---- simulator (plan 0029, ADR-0209) ---------------------------------------------------------
+
+// The first connect: TCP connect plus the hello frame (sim::LinkTiming), with a margin.
+constexpr std::chrono::milliseconds simConnectTimeout{6000};
+
+[[nodiscard]] Result<std::unique_ptr<device::SimSession>>
+openSim(device::SessionRegistry& registry, const std::string& address, bool autoReconnect,
+        const std::string& consoleFile, bool consoleFileGiven) {
+    auto parsed = sim::parseSimAddress(address);
+    if (!parsed) {
+        return std::unexpected(std::move(parsed).error());
+    }
+    device::SimSessionOptions options;
+    options.profile = device::ProfileRegistry::find(profileId);
+    options.address = *parsed;
+    options.autoReconnect = autoReconnect;
+    if (consoleFileGiven) {
+        // --console-file '' disables the console file (as with a J-Link).
+        options.consoleFile = fs::path(toQString(consoleFile).toStdU16String());
+    }
+    return device::SimSession::open(registry, std::move(options));
+}
+
+Result<CommandResult> runConsoleOn(const Context& context, device::ConsoleSession& session,
+                                   const ConsoleOptions& options, bool announceProbe,
+                                   const std::string& connectingText,
+                                   std::chrono::milliseconds connectTimeout,
+                                   std::string humanText);
+
 // ---- console --------------------------------------------------------------------------------
 
 Result<CommandResult> console(const Context& context, const GlobalOptions& globals,
                               const ProbeOptions& group, const ConsoleOptions& options) {
     if (!options.coredumpFile.empty()) {
         qCWarning(lcCli) << "--coredump-file is accepted for compatibility and has no effect";
+    }
+    if (!options.sim.empty()) {
+        device::SessionRegistry registry;
+        auto session = openSim(registry, options.sim, options.autoReconnect, options.consoleFile,
+                               options.consoleFileGiven);
+        if (!session) {
+            return std::unexpected(std::move(session).error());
+        }
+        return runConsoleOn(context, **session, options, false,
+                            std::format("Connecting to the simulator at {}...",
+                                        (*session)->identity().id),
+                            simConnectTimeout, std::string());
     }
     auto location = locateJLinkLibrary(globals);
     if (!location) {
@@ -156,6 +201,18 @@ Result<CommandResult> console(const Context& context, const GlobalOptions& globa
     if (!session) {
         return std::unexpected(std::move(session).error());
     }
+    return runConsoleOn(context, **session, options, announceProbe,
+                        std::format("Connecting to {} at {}...", chesterApp().jlinkDevice,
+                                    jlink::speedDetail(speed)),
+                        device::connectTimeoutForSpeed(speed), powerCycleTip);
+}
+
+// The console on an open session (J-Link or simulator).
+Result<CommandResult> runConsoleOn(const Context& context, device::ConsoleSession& session,
+                                   const ConsoleOptions& options, bool announceProbe,
+                                   const std::string& connectingText,
+                                   std::chrono::milliseconds connectTimeout,
+                                   std::string humanText) {
     const bool interactive =
         context.mode == OutputMode::Human && stdinIsTerminal() && stdoutIsTerminal();
     // The console's own stop request: Ctrl+C / SIGTERM (context.stop) or a closed stdout (review
@@ -166,7 +223,7 @@ Result<CommandResult> console(const Context& context, const GlobalOptions& globa
     });
     Context consoleContext = context;
     consoleContext.stop = consoleStop.get_token();
-    ConsoleView view(consoleContext, **session, interactive && stdoutColors(), announceProbe);
+    ConsoleView view(consoleContext, session, interactive && stdoutColors(), announceProbe);
     view.setOutputClosedHandler([&consoleStop] { consoleStop.request_stop(); });
     // Adds the reason to a stop caused by the closed stdout.
     const auto withReason = [&view](Error error) {
@@ -176,11 +233,10 @@ Result<CommandResult> console(const Context& context, const GlobalOptions& globa
         }
         return error;
     };
-    view.printStatus(std::format("Connecting to {} at {}...", chesterApp().jlinkDevice,
-                                 jlink::speedDetail(speed)));
+    view.printStatus(connectingText);
     if (const Status connected =
-            waitForConsoleConnection(consoleContext, **session, view, options.autoReconnect,
-                                     device::connectTimeoutForSpeed(speed));
+            waitForConsoleConnection(consoleContext, session, view, options.autoReconnect,
+                                     connectTimeout);
         !connected) {
         return std::unexpected(withReason(connected.error()));
     }
@@ -204,30 +260,59 @@ Result<CommandResult> console(const Context& context, const GlobalOptions& globa
     std::optional<ConsoleLearning> learning;
     if (interactive) {
         auto settings = Settings::openDefault();
-        learning.emplace(**session, profileId, targetId,
+        learning.emplace(session, profileId, targetId,
                          !settings || settings->get(device::readCommandsOnConnectSetting),
                          device::CommandTreeCache::defaultDirectory());
         ui.learner = &learning->learner();
     } else if (!options.consoleFileGiven) {
         // Plan 0028 (D7): `info show` names the generated console file also without a terminal.
-        learning.emplace(**session, profileId, targetId, false,
+        learning.emplace(session, profileId, targetId, false,
                          device::CommandTreeCache::defaultDirectory(), false);
     }
-    const Status status = runConsole(consoleContext, **session, view, ui);
+    const Status status = runConsole(consoleContext, session, view, ui);
     learning.reset();
-    (*session)->close(); // writes the console file's trailer and flushes it
-    view.printConsoleFile((*session)->consoleFile()); // plan 0028 (U3): the final name
+    session.close(); // writes the console file's trailer and flushes it
+    view.printConsoleFile(session.consoleFile()); // plan 0028 (U3): the final name
     view.printStopped();
     if (!status) {
         return std::unexpected(withReason(status.error()));
     }
-    return CommandResult{.data = QJsonValue(), .humanText = powerCycleTip, .streamed = true};
+    return CommandResult{.data = QJsonValue(), .humanText = std::move(humanText), .streamed = true};
 }
 
 // ---- command --------------------------------------------------------------------------------
 
 Result<CommandResult> command(const Context& context, const GlobalOptions& globals,
                               const ProbeOptions& group, const CommandOptions& options) {
+    if (!options.sim.empty()) {
+        device::SessionRegistry registry;
+        auto session =
+            openSim(registry, options.sim, false, options.consoleFile, options.consoleFileGiven);
+        if (!session) {
+            return std::unexpected(std::move(session).error());
+        }
+        device::SimSession& sim = **session;
+        ResponseCollector collector(context, sim);
+        if (const Status connected =
+                device::waitUntilConnected(sim, simConnectTimeout, context.stop);
+            !connected) {
+            sim.close();
+            return std::unexpected(connected.error());
+        }
+        // The simulator's shell ends each response with its prompt (like BLE).
+        const Status status =
+            runCommand(context, sim, collector, splitLines(options.command),
+                       CommandTiming{.writeTimeout = std::chrono::milliseconds{2000},
+                                     .collect = std::chrono::milliseconds(static_cast<std::int64_t>(
+                                         options.timeoutSeconds * 1000.0)),
+                                     .endAtPrompt = true,
+                                     .writeTimeoutCode = ErrorCode::SimDisconnected});
+        sim.close();
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        return commandResult(context, options.command, collector.response());
+    }
     auto location = locateJLinkLibrary(globals);
     if (!location) {
         return std::unexpected(std::move(location).error());
@@ -398,6 +483,10 @@ void registerChesterCommands(CLI::App& app, CommandSlot& slot, const GlobalOptio
     consoleCommand->add_flag("--no-suggestions", consoleOptions->noSuggestions,
                              "Interactive mode: no hints from the command history (overrides the "
                              "setting console/suggestions for this run)");
+    consoleCommand
+        ->add_option("--sim", consoleOptions->sim,
+                     "Connect to a simulated device (FDK native_sim) instead of a J-Link")
+        ->option_text("HOST:PORT");
     addProbeOptions(*consoleCommand, consoleOptions->probe);
     consoleCommand->callback([&slot, &globals, group, consoleOptions, consoleFile] {
         consoleOptions->consoleFileGiven = consoleFile->count() > 0;
@@ -424,6 +513,10 @@ void registerChesterCommands(CLI::App& app, CommandSlot& slot, const GlobalOptio
                          "Console log file ('' = none; default: one file per run in the "
                          "application data)")
             ->option_text("PATH");
+    commandCommand
+        ->add_option("--sim", commandOptions->sim,
+                     "Connect to a simulated device (FDK native_sim) instead of a J-Link")
+        ->option_text("HOST:PORT");
     addProbeOptions(*commandCommand, commandOptions->probe);
     commandCommand->add_option("command", commandOptions->command, "Shell command(s), one per line")
         ->required();

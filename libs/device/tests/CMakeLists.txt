@@ -23,6 +23,7 @@ add_executable(hwio_device_tests
     profile_test.cpp
     scripted_api.h
     session_test_support.h
+    sim_session_test.cpp
     target_session_test.cpp
     workflow_test.cpp)
 # The fake BLE backend exists only with HWIO_TEST_OVERRIDES (ADR-0127).
@@ -36,6 +37,7 @@ target_include_directories(hwio_device_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/../src"
     "${PROJECT_SOURCE_DIR}/libs/hw/jlink/tests"
     "${PROJECT_SOURCE_DIR}/libs/hw/ble/tests"
+    "${PROJECT_SOURCE_DIR}/libs/hw/sim/tests"
     "${PROJECT_SOURCE_DIR}/libs/firmware/tests")
 target_link_libraries(hwio_device_tests PRIVATE hwio::device GTest::gmock)
 target_compile_definitions(hwio_device_tests PRIVATE

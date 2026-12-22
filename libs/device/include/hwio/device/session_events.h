@@ -16,7 +16,8 @@
 namespace hwio::device {
 
 // The transport of a console session (ADR-0079).
-enum class Transport : std::uint8_t { JLink, Ble };
+// Sim: a CHESTER FDK simulator's console socket (plan/features/0029, ADR-0208).
+enum class Transport : std::uint8_t { JLink, Ble, Sim };
 
 enum class ConnectionState : std::uint8_t {
     Connecting, // the worker loads the library, opens the probe, connects and attaches RTT
@@ -63,7 +64,7 @@ using SessionEvent = std::variant<ConsoleLine, ConnectionEvent, LinesDropped, Wa
 
 // "connecting", "probeOpen", "connected", "disconnected", "stopped" (JSON).
 [[nodiscard]] std::string_view connectionStateId(ConnectionState state) noexcept;
-// "jlink", "ble" (JSON).
+// "jlink", "ble", "sim" (JSON).
 [[nodiscard]] std::string_view transportId(Transport transport) noexcept;
 
 } // namespace hwio::device
