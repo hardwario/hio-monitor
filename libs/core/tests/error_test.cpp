@@ -303,6 +303,18 @@ TEST(ErrorTable, BleCodes) {
                  .id = "dependency.jlink_function_missing",
                  .category = ErrorCategory::Dependency,
                  .wizard = std::nullopt},
+             Row{.code = ErrorCode::SimConnectFailed,
+                 .id = "sim.connect_failed",
+                 .category = ErrorCategory::Target,
+                 .wizard = std::nullopt},
+             Row{.code = ErrorCode::SimDisconnected,
+                 .id = "sim.disconnected",
+                 .category = ErrorCategory::Target,
+                 .wizard = std::nullopt},
+             Row{.code = ErrorCode::SimProtocolMismatch,
+                 .id = "sim.protocol_mismatch",
+                 .category = ErrorCategory::Target,
+                 .wizard = std::nullopt},
          }) {
         const hwio::Error error = hwio::makeError(row.code);
         EXPECT_EQ(hwio::idOf(row.code), row.id);

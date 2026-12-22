@@ -1,7 +1,8 @@
 # libs/device - device profiles (ADR-0032), console lines and log, command history, console files,
 # probe locks (ADR-0058) and DeviceSession with its worker thread (ADR-0031, ADR-0053, ADR-0063)
 # (plan/features/0002-m1-jlink-rtt.md); M2 (plan/features/0003-m2-flashing.md): flash, erase,
-# recover, modem and reset operations, workflows, PIB decoder, profile flash layout. Backend library: QtCore only (ADR-0004), static
+# recover, modem and reset operations, workflows, PIB decoder, profile flash layout; plan 0029:
+# SimSession (the simulator transport). Backend library: QtCore only (ADR-0004), static
 # (ADR-0022).
 
 hwio_add_backend_library(hwio_device
@@ -31,6 +32,7 @@ hwio_add_backend_library(hwio_device
     include/hwio/device/session_key.h
     include/hwio/device/session_registry.h
     include/hwio/device/shell_query.h
+    include/hwio/device/sim_session.h
     src/ble_lock.cpp
     src/ble_session.cpp
     src/ble_session_internal.h
@@ -68,12 +70,14 @@ hwio_add_backend_library(hwio_device
     src/session_registry.cpp
     src/session_worker.cpp
     src/shell_query.cpp
+    src/sim_session.cpp
+    src/sim_session_internal.h
     src/session_worker_target.cpp
     src/session_worker_target.h)
 add_library(hwio::device ALIAS hwio_device)
 
 target_include_directories(hwio_device PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(hwio_device PUBLIC hwio::core hwio::firmware hwio::hw_jlink hwio::hw_nrfutil hwio::hw_ble Qt6::Core
+target_link_libraries(hwio_device PUBLIC hwio::core hwio::firmware hwio::hw_jlink hwio::hw_nrfutil hwio::hw_ble hwio::hw_sim Qt6::Core
     # M4 (plan/features/0007): CheckStatus of DiagnoseStep; usb.access_denied after a failed open.
     hwio::diag_types hwio::diag_usb)
 # ADR-0039: the nRF91 disable-AP-protect image (copied verbatim from py-hardwario, see

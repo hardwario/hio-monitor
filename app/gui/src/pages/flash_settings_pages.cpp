@@ -74,6 +74,7 @@ void registerFlashAndSettingsPages(AppViewModel& app) {
                              .qml = qmlUrl("pages/FlashPage.qml"),
                              .order = 20,
                              .global = false,
+                             .needsJLink = true,
                              .createViewModel = [services](DeviceTabViewModel* tab) -> QObject* {
                                  // Qt parent ownership: the tab.
                                  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)

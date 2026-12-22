@@ -18,6 +18,7 @@
 #include "hwio/device/operation.h"
 #include "hwio/device/profile.h"
 #include "hwio/device/session_events.h"
+#include "hwio/device/sim_session.h"
 #include "viewmodels/app_view_model.h"
 #include "viewmodels/connection_view_model.h"
 #include "viewmodels/console_line_model.h"
@@ -167,7 +168,7 @@ ConsoleViewModel::~ConsoleViewModel() = default;
 // ---- session ------------------------------------------------------------------------------------
 
 void ConsoleViewModel::attachSession() {
-    device::DeviceSession* session = m_tab->session();
+    device::ConsoleSession* session = m_tab->consoleSession();
     if (session == m_session.data()) {
         return;
     }
@@ -184,14 +185,17 @@ void ConsoleViewModel::attachSession() {
     m_learningStarted = false;
     m_session = session;
     if (!m_session.isNull()) {
-        connect(m_session, &device::DeviceSession::linesReceived, this,
+        connect(m_session, &device::ConsoleSession::linesReceived, this,
                 &ConsoleViewModel::scheduleRefresh);
-        connect(m_session, &device::DeviceSession::connectionChanged, this,
+        connect(m_session, &device::ConsoleSession::connectionChanged, this,
                 &ConsoleViewModel::onConnectionChanged);
-        connect(m_session, &device::DeviceSession::linesDropped, this,
+        connect(m_session, &device::ConsoleSession::linesDropped, this,
                 &ConsoleViewModel::addDroppedLines);
-        connect(m_session, &device::DeviceSession::operationFinished, this,
-                &ConsoleViewModel::onOperationFinished);
+        // Operations (the J-Link reset) exist only on a J-Link session.
+        if (device::DeviceSession* jlink = m_tab->session(); jlink != nullptr) {
+            connect(jlink, &device::DeviceSession::operationFinished, this,
+                    &ConsoleViewModel::onOperationFinished);
+        }
     }
     stateChanged(); // signal
     scheduleRefresh();
@@ -793,8 +797,23 @@ void ConsoleViewModel::reset(bool halt) {
             return;
         }
     }
-    auto started = m_session->reset(toStdString(m_tab->consoleTargetId()),
-                                    halt ? device::ResetMode::Halt : device::ResetMode::Go);
+    device::DeviceSession* jlink = m_tab->session();
+    if (jlink == nullptr) {
+        // Plan 0029 (ADR-0212): the simulator's warm reboot; no operation, no halt. The session
+        // reports the reconnect as connection events.
+        auto* simSession = dynamic_cast<device::SimSession*>(m_session.data());
+        if (simSession == nullptr || halt) {
+            return;
+        }
+        if (const Status sent = simSession->reset(); !sent) {
+            setError(sent.error());
+            return;
+        }
+        dismissError();
+        return;
+    }
+    auto started = jlink->reset(toStdString(m_tab->consoleTargetId()),
+                                halt ? device::ResetMode::Halt : device::ResetMode::Go);
     if (!started) {
         setError(std::move(started).error());
         return;

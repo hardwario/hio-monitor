@@ -253,6 +253,9 @@ Item {
                                 MenuItem {
                                     objectName: "resetHalt"
                                     text: qsTr("Reset and halt")
+                                    // Plan 0029: the simulator has no halt (warm reboot only).
+                                    visible: page.tab === null || !page.tab.simulator
+                                    height: visible ? implicitHeight : 0
                                     onTriggered: page.vm.reset(true)
                                 }
                             }

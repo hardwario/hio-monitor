@@ -142,7 +142,8 @@ Item {
             // Probe list card.
             Rectangle {
                 Layout.fillWidth: true
-                visible: !page.libraryMissing
+                // Plan 0029: the "Simulator" row needs no J-Link Software.
+                visible: !page.libraryMissing || page.picker.count > 0
                 implicitHeight: probeCard.implicitHeight + 2 * Theme.spacingL
                 radius: Theme.radiusM + 2
                 color: Theme.bg
@@ -218,6 +219,7 @@ Item {
                                     required property int inUseTab
                                     required property string inUseOther
                                     required property bool selectable
+                                    required property bool simulator // plan 0029
                                     readonly property bool selected: row.index === page.picker.selectedRow
 
                                     objectName: "probeRow"
@@ -227,7 +229,7 @@ Item {
                                     focusPolicy: Qt.StrongFocus
                                     Accessible.role: Accessible.RadioButton
                                     Accessible.checked: row.selected
-                                    Accessible.name: row.product + " " + row.serial
+                                    Accessible.name: row.simulator ? row.product : row.product + " " + row.serial
                                     Accessible.description: tag.text
                                     onClicked: page.picker.choose(row.index)
 
@@ -281,6 +283,7 @@ Item {
                                         Label {
                                             textFormat: Text.PlainText
                                             objectName: "probeSerial"
+                                            visible: !row.simulator
                                             text: row.serial
                                             font: Theme.fontMono
                                             color: Theme.text
@@ -323,13 +326,47 @@ Item {
                             }
                         }
                     }
+
+                    // Plan 0029 (ADR-0214): the simulator's address under the list.
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: page.picker.simulatorSelected
+                        spacing: Theme.spacingM
+
+                        Label {
+                            text: qsTr("Simulator address")
+                            color: Theme.text
+                        }
+
+                        TextField {
+                            id: simAddressField
+
+                            objectName: "simAddressField"
+                            Layout.preferredWidth: 260
+                            implicitHeight: Theme.controlHeight
+                            font: Theme.fontMono
+                            text: page.picker.simAddress
+                            placeholderText: "127.0.0.1:4242"
+                            maximumLength: 270
+                            Accessible.name: qsTr("Simulator address (host:port)")
+                            onTextEdited: page.picker.simAddress = simAddressField.text
+                            onAccepted: page.picker.connectSelected()
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Start the simulator first, e.g. zephyr.exe --console-port=4242.")
+                            color: Theme.textMuted
+                            wrapMode: Text.Wrap
+                        }
+                    }
                 }
             }
 
             // Device and target card.
             Rectangle {
                 Layout.fillWidth: true
-                visible: !page.libraryMissing
+                visible: !page.libraryMissing || page.picker.count > 0
                 implicitHeight: deviceCard.implicitHeight + 2 * Theme.spacingL
                 radius: Theme.radiusM + 2
                 color: Theme.bg
@@ -372,6 +409,7 @@ Item {
 
                         Row {
                             objectName: "targetChoice"
+                            visible: !page.picker.simulatorSelected // one console target
                             spacing: 0
                             Accessible.role: Accessible.Grouping
                             Accessible.name: qsTr("Target")

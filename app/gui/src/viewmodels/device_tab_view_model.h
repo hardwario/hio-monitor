@@ -33,8 +33,10 @@
 #include "viewmodels/connection_view_model.h"
 #include "viewmodels/probe_picker_view_model.h"
 
+#include <QList>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 #include <QtCore/qobjectdefs.h>
 #include <QtQmlIntegration>
@@ -53,6 +55,7 @@ struct LocatorOptions;
 
 namespace hwio::device {
 class ConsoleLog;
+class ConsoleSession;
 class DeviceSession;
 class SessionRegistry;
 struct DeviceProfile;
@@ -100,6 +103,9 @@ class DeviceTabViewModel : public QObject {
     // 0021 (ADR-0166): the firmware in the device from `info show` after the console attached:
     // {valid, fwName, fwVersion, text ("hio-chester-push-fm v4.0.1")}; invalid while unknown.
     Q_PROPERTY(QVariantMap deviceInfo READ deviceInfo NOTIFY deviceInfoChanged)
+    // Plan 0029 (ADR-0214): the tab is configured for a simulator (no J-Link).
+    Q_PROPERTY(bool simulator READ simulator NOTIFY configurationChanged)
+    Q_PROPERTY(QString simAddress READ simAddress NOTIFY configurationChanged)
 
 public:
     // Unscoped: QML compares DeviceTabViewModel.Connected etc. with the int property.
@@ -134,8 +140,12 @@ public:
     Q_INVOKABLE [[nodiscard]] QObject* pageViewModel(const QString& pageId) const;
 
     // --- contract for pages (C++ only) ---
-    // nullptr while choosing / disconnected.
+    // The J-Link session; nullptr while choosing / disconnected and in a simulator tab
+    // (ADR-0214).
     [[nodiscard]] device::DeviceSession* session() const;
+    // Plan 0029 (ADR-0214): the tab's console session on any transport (J-Link or simulator);
+    // nullptr while choosing / disconnected. Same lifetime rules as session().
+    [[nodiscard]] device::ConsoleSession* consoleSession() const;
     // Opens the tab's session when none exists: always on the console target, with RTT when the
     // target has an RTT console. Operations carry their own target (ADR-0057), so a page never
     // opens a session on another target (review S2). No-op when a working session exists; a
@@ -167,6 +177,13 @@ public:
     // Returns false when the profile or target is unknown.
     bool configure(const QString& profileId, const QString& targetId, std::uint32_t serial,
                    const QString& product = {});
+    // Plan 0029 (ADR-0214): the same for a simulator at `address` (HOST:PORT, validated at
+    // connect). Returns false when the profile has no simulator or the address is empty.
+    bool configureSim(const QString& profileId, const QString& address);
+    [[nodiscard]] bool simulator() const noexcept { return m_simAddress.has_value(); }
+    [[nodiscard]] QString simAddress() const { return m_simAddress.value_or(QString()); }
+    // False for a page that needs a J-Link in a simulator tab (ADR-0214).
+    [[nodiscard]] bool pageAvailable(const QString& pageId) const;
     [[nodiscard]] bool choosing() const noexcept { return m_choosing; }
     [[nodiscard]] QString profileId() const;
     [[nodiscard]] std::optional<std::uint32_t> probeSerial() const noexcept { return m_serial; }
@@ -232,6 +249,9 @@ private:
     };
 
     [[nodiscard]] Status openSession(bool connectTarget = true);
+    [[nodiscard]] Status openSimSession();
+    void adoptSession(std::unique_ptr<device::ConsoleSession> session,
+                      device::DeviceSession* jlink);
     [[nodiscard]] Status promoteSession();
     // The session stopped with an error (fatal); see sessionFailed() in the .cpp (S18).
     [[nodiscard]] bool sessionFailed() const;
@@ -246,17 +266,20 @@ private:
     ConnectionViewModel* m_connection = nullptr;      // child
     QObjectList m_pageViewModels;                     // children
     QStringList m_pageIds;                            // parallel to m_pageViewModels
+    QList<bool> m_pageNeedsJLink;                     // parallel to m_pageViewModels
     const device::DeviceProfile* m_profile = nullptr; // compiled-in, static lifetime
     QString m_targetId;
     std::optional<std::uint32_t> m_serial;
     QString m_product;
+    std::optional<QString> m_simAddress; // set = a simulator tab (then m_serial is nullopt)
     bool m_choosing = true;
     QString m_currentPage;
     std::shared_ptr<device::ConsoleLog> m_consoleLog;
-    std::unique_ptr<device::DeviceSession> m_session;
+    std::unique_ptr<device::ConsoleSession> m_session;
+    device::DeviceSession* m_jlink = nullptr; // non-owning view of m_session (J-Link sessions)
     // Closed sessions, deleted on the next event-loop turn (a session is never deleted inside one
     // of its own signals).
-    std::vector<std::unique_ptr<device::DeviceSession>> m_retiredSessions;
+    std::vector<std::unique_ptr<device::ConsoleSession>> m_retiredSessions;
     std::optional<BusyState> m_busy;
     bool m_closePending = false;
     State m_state = ChoosingDevice;

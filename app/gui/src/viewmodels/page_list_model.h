@@ -39,6 +39,7 @@ public:
         IconRole,
         QmlRole,
         GlobalRole,
+        NeedsJLinkRole, // bool (plan 0029, ADR-0214)
     };
     Q_ENUM(Roles)
 

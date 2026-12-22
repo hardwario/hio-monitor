@@ -52,6 +52,10 @@ class ProbePickerViewModel : public QAbstractListModel {
     Q_PROPERTY(bool canConnect READ canConnect NOTIFY selectedRowChanged)
     Q_PROPERTY(hwio::gui::ErrorInfo libraryError READ libraryError NOTIFY scanChanged)
     Q_PROPERTY(QString libraryVersion READ libraryVersion NOTIFY scanChanged)
+    // Plan 0029 (ADR-0213, ADR-0214): the "Simulator" row (last, with developer/simulator on) and
+    // its HOST:PORT field.
+    Q_PROPERTY(bool simulatorSelected READ simulatorSelected NOTIFY selectedRowChanged)
+    Q_PROPERTY(QString simAddress READ simAddress WRITE setSimAddress NOTIFY simAddressChanged)
 
 public:
     // Unscoped: Qt model roles are ints.
@@ -62,12 +66,17 @@ public:
         InUseTabRole,                  // 1-based tab number, -1 = none
         InUseOtherRole,                // "hwio, PID 1234" or ""
         SelectableRole,                // false when used by another program
+        SimulatorRole,                 // true for the "Simulator" row (plan 0029)
     };
     Q_ENUM(Roles)
 
+    static constexpr const char* defaultSimAddress = "127.0.0.1:4242";
+
     // `tabUsingProbe(sn)`: the 0-based index of another tab that uses the probe, or -1.
+    // `simulatorEnabled()`: the developer/simulator setting (may be empty = off; read on every
+    // update).
     ProbePickerViewModel(ProbeScanner* scanner, std::function<int(std::uint32_t)> tabUsingProbe,
-                         QObject* parent);
+                         std::function<bool()> simulatorEnabled, QObject* parent);
     ~ProbePickerViewModel() override; // releases the scanner when active
     ProbePickerViewModel(const ProbePickerViewModel&) = delete;
     ProbePickerViewModel& operator=(const ProbePickerViewModel&) = delete;
@@ -93,6 +102,9 @@ public:
     [[nodiscard]] bool canConnect() const;
     [[nodiscard]] ErrorInfo libraryError() const { return m_libraryError; }
     [[nodiscard]] QString libraryVersion() const { return m_libraryVersion; }
+    [[nodiscard]] bool simulatorSelected() const;
+    [[nodiscard]] QString simAddress() const { return m_simAddress; }
+    void setSimAddress(const QString& address);
 
     // A click on a row: selects it, or switches to the tab that uses the probe
     // (tabActivationRequested).
@@ -122,15 +134,19 @@ signals:
     void tabActivationRequested(int tabIndex);
     void connectRequested(std::uint32_t serialNumber, const QString& product,
                           const QString& profileId, const QString& targetId);
+    // Plan 0029: Connect on the "Simulator" row.
+    void simulatorConnectRequested(const QString& profileId, const QString& address);
+    void simAddressChanged();
 
 private:
     struct Row {
-        std::uint32_t serial = 0;
+        std::uint32_t serial = 0; // 0 = the "Simulator" row (J-Link serials are never 0)
         QString product;
         QString firmware;
         int inUseTab = -1; // 0-based
         QString inUseOther;
 
+        [[nodiscard]] bool simulator() const noexcept { return serial == 0; }
         [[nodiscard]] bool operator==(const Row& other) const = default;
     };
 
@@ -142,6 +158,8 @@ private:
 
     ProbeScanner* m_scanner; // non-owning, owned by AppViewModel (outlives the tabs)
     std::function<int(std::uint32_t)> m_tabUsingProbe;
+    std::function<bool()> m_simulatorEnabled;
+    QString m_simAddress = QString::fromLatin1(defaultSimAddress);
     std::vector<Row> m_rows;
     std::optional<std::uint32_t> m_selectedSerial;
     int m_selectedRow = -1;

@@ -132,6 +132,13 @@ struct BleProfile {
     std::span<const ConnectionGuideStep> pairingGuide; // ADR-0077 step type; slots ble-*
 };
 
+// Simulator facts of a device (plan/features/0029, ADR-0208): the console of its FDK simulator
+// (native_sim) over the console socket.
+struct SimProfile {
+    std::string_view shellPrompt;     // the simulator shell's prompt, "fdk:~$ "
+    std::string_view consoleTargetId; // "app": routing rules, history and file names of that target
+};
+
 struct DeviceProfile {
     std::string_view id;          // "chester"
     std::string_view displayName; // product name, not translated ("CHESTER")
@@ -146,6 +153,8 @@ struct DeviceProfile {
     // language; English first (the fallback). Empty = no link. firmwareCatalogUrl stays the
     // download base (ADR-0037).
     std::span<const LocalizedUrl> firmwareDocsUrl;
+    // Plan 0029: devices without a simulator leave it empty.
+    std::optional<SimProfile> sim = std::nullopt;
 };
 
 // Size of the Product Information Block.

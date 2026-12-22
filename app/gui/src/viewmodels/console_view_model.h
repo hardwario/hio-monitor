@@ -59,6 +59,7 @@
 
 namespace hwio::device {
 class ConsoleLog;
+class ConsoleSession;
 class DeviceSession;
 struct ConnectionEvent;
 struct OperationResult;
@@ -246,10 +247,10 @@ private:
     DeviceTabViewModel* m_tab; // parent
     ConsoleContext m_context;
     std::shared_ptr<device::ConsoleLog> m_consoleLog;
-    ConsoleLineModel* m_shell = nullptr; // child
-    ConsoleLineModel* m_log = nullptr;   // child
-    BatchRunner* m_batch = nullptr;      // child
-    QPointer<device::DeviceSession> m_session;
+    ConsoleLineModel* m_shell = nullptr;        // child
+    ConsoleLineModel* m_log = nullptr;          // child
+    BatchRunner* m_batch = nullptr;             // child
+    QPointer<device::ConsoleSession> m_session; // any transport (plan 0029, ADR-0214)
     QTimer m_refreshTimer;
     QTimer m_pollTimer;
     QTimer m_announceTimer;

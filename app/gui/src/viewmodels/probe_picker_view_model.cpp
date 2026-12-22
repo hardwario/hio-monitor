@@ -37,8 +37,9 @@ namespace hwio::gui {
 
 ProbePickerViewModel::ProbePickerViewModel(ProbeScanner* scanner,
                                            std::function<int(std::uint32_t)> tabUsingProbe,
-                                           QObject* parent)
-    : QAbstractListModel(parent), m_scanner(scanner), m_tabUsingProbe(std::move(tabUsingProbe)) {
+                                           std::function<bool()> simulatorEnabled, QObject* parent)
+    : QAbstractListModel(parent), m_scanner(scanner), m_tabUsingProbe(std::move(tabUsingProbe)),
+      m_simulatorEnabled(std::move(simulatorEnabled)) {
     const auto all = device::ProfileRegistry::all();
     if (!all.empty()) {
         m_profileId = toQString(all.front()->id);
@@ -79,6 +80,8 @@ QVariant ProbePickerViewModel::data(const QModelIndex& index, int role) const {
         return row.inUseOther;
     case SelectableRole:
         return row.inUseOther.isEmpty();
+    case SimulatorRole:
+        return row.simulator();
     default:
         return {};
     }
@@ -87,7 +90,8 @@ QVariant ProbePickerViewModel::data(const QModelIndex& index, int role) const {
 QHash<int, QByteArray> ProbePickerViewModel::roleNames() const {
     return {{SerialRole, "serial"},         {ProductRole, "product"},
             {FirmwareRole, "firmware"},     {InUseTabRole, "inUseTab"},
-            {InUseOtherRole, "inUseOther"}, {SelectableRole, "selectable"}};
+            {InUseOtherRole, "inUseOther"}, {SelectableRole, "selectable"},
+            {SimulatorRole, "simulator"}};
 }
 
 void ProbePickerViewModel::setActive(bool active) {
@@ -193,11 +197,31 @@ void ProbePickerViewModel::setSelectedRow(int row) {
     }
 }
 
+bool ProbePickerViewModel::simulatorSelected() const {
+    return m_selectedRow >= 0 && m_selectedRow < count() &&
+           m_rows.at(static_cast<std::size_t>(m_selectedRow)).simulator();
+}
+
+void ProbePickerViewModel::setSimAddress(const QString& address) {
+    if (address == m_simAddress) {
+        return;
+    }
+    m_simAddress = address;
+    simAddressChanged();  // signal
+    selectedRowChanged(); // signal: canConnect
+}
+
 bool ProbePickerViewModel::canConnect() const {
     if (m_selectedRow < 0 || m_selectedRow >= count()) {
         return false;
     }
     const Row& row = m_rows.at(static_cast<std::size_t>(m_selectedRow));
+    if (row.simulator()) {
+        // The address is validated at connect (sim::parseSimAddress, shown as the open error).
+        const device::DeviceProfile* profile =
+            device::ProfileRegistry::find(toStdString(m_profileId));
+        return profile != nullptr && profile->sim && !m_simAddress.trimmed().isEmpty();
+    }
     return row.inUseOther.isEmpty() && row.inUseTab < 0;
 }
 
@@ -224,18 +248,26 @@ void ProbePickerViewModel::connectSelected() {
         return;
     }
     const Row& row = m_rows.at(static_cast<std::size_t>(m_selectedRow));
+    if (row.simulator()) {
+        simulatorConnectRequested(m_profileId, m_simAddress.trimmed()); // signal
+        return;
+    }
     connectRequested(row.serial, row.product, m_profileId, m_targetId); // signal
 }
 
 void ProbePickerViewModel::updateFromScanner() {
     if (m_scanner != nullptr && m_scanner->last()) {
         apply(*m_scanner->last());
+    } else if (m_simulatorEnabled && m_simulatorEnabled()) {
+        // No scan yet (or no J-Link library): the "Simulator" row alone (plan 0029).
+        setRows(rowsOf(ProbeScan{}));
+        restoreSelection();
     }
 }
 
 std::vector<ProbePickerViewModel::Row> ProbePickerViewModel::rowsOf(const ProbeScan& scan) const {
     std::vector<Row> rows;
-    rows.reserve(scan.probes.size());
+    rows.reserve(scan.probes.size() + 1);
     for (const ScannedProbe& scanned : scan.probes) {
         Row row;
         row.serial = scanned.probe.serialNumber;
@@ -253,6 +285,12 @@ std::vector<ProbePickerViewModel::Row> ProbePickerViewModel::rowsOf(const ProbeS
                                  .arg(scanned.lockOwner->pid);
         }
         rows.push_back(std::move(row));
+    }
+    if (m_simulatorEnabled && m_simulatorEnabled()) {
+        Row simulator;
+        simulator.serial = 0;
+        simulator.product = tr("Simulator");
+        rows.push_back(std::move(simulator));
     }
     return rows;
 }
@@ -325,7 +363,7 @@ void ProbePickerViewModel::preselect() {
     int freeRow = -1;
     int freeCount = 0;
     for (std::size_t i = 0; i < m_rows.size(); ++i) {
-        if (m_rows[i].inUseOther.isEmpty() && m_rows[i].inUseTab < 0) {
+        if (!m_rows[i].simulator() && m_rows[i].inUseOther.isEmpty() && m_rows[i].inUseTab < 0) {
             freeRow = static_cast<int>(i);
             ++freeCount;
         }

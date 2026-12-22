@@ -83,6 +83,9 @@ ConnectionViewModel::ConnectionViewModel(DeviceTabViewModel* tab, SettingsStore*
     : QObject(tab), m_tab(tab), m_settings(settings) {}
 
 QString ConnectionViewModel::probeLabel() const {
+    if (!m_simAddress.isEmpty()) {
+        return tr("Simulator · %1").arg(m_simAddress);
+    }
     if (!m_serial) {
         return {};
     }
@@ -126,7 +129,7 @@ bool ConnectionViewModel::canChangeTarget() const {
     // A stopped session (fatal error) counts as none: it is replaced on the next connect (S1).
     return (!m_connection || (m_connection->state == device::ConnectionState::Stopped &&
                               m_connection->error.has_value())) &&
-           !m_tab->isBusy();
+           !m_tab->isBusy() && m_simAddress.isEmpty(); // the simulator has one target
 }
 
 QString ConnectionViewModel::stateKind() const {
@@ -189,7 +192,18 @@ QString ConnectionViewModel::action() const {
     return QStringLiteral("disconnect");
 }
 
-bool ConnectionViewModel::actionEnabled() const { return !m_tab->isBusy() && m_serial; }
+bool ConnectionViewModel::actionEnabled() const {
+    return !m_tab->isBusy() && (m_serial || !m_simAddress.isEmpty());
+}
+
+void ConnectionViewModel::setSimulator(const QString& address) {
+    if (address == m_simAddress) {
+        return;
+    }
+    m_simAddress = address;
+    probeChanged(); // signal
+    stateChanged(); // signal: actionEnabled
+}
 
 double ConnectionViewModel::targetVolts() const {
     // ADR-0091: the voltage of the last connection event; shown only while connected.

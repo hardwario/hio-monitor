@@ -63,6 +63,15 @@ QDateTime toDateTime(std::chrono::system_clock::time_point time) {
 }
 
 // The stamp of generated file names (UTC).
+// Plan 0029: the address "<host>:<port>" as a file name part (':' is not allowed on Windows; host
+// names and IPv4 addresses have no '_').
+std::string simFileId(std::string_view address) {
+    std::string out(address);
+    std::ranges::replace_if(
+        out, [](char c) { return c == ':' || c == '[' || c == ']' || c == '/' || c == '\\'; }, '_');
+    return out;
+}
+
 std::string utcStamp(std::chrono::system_clock::time_point time) {
     return toDateTime(time)
         .toTimeZone(QTimeZone::UTC)
@@ -202,7 +211,7 @@ std::optional<SessionKey> consoleFileSessionKey(const fs::path& file) {
     const std::size_t second = name.find('-', first + 1);
     const std::string_view target = name.substr(
         first + 1, second == std::string_view::npos ? std::string_view::npos : second - first - 1);
-    if (target == "ble") {
+    if (target == "ble" || target == "sim") {
         for (std::size_t at = second; at != std::string_view::npos; at = name.find('-', at + 1)) {
             constexpr std::size_t stampSize = 15;
             if (!isStamp(name, at + 1) || at + 1 + stampSize >= name.size() ||
@@ -215,6 +224,9 @@ std::optional<SessionKey> consoleFileSessionKey(const fs::path& file) {
             }
             if (id.empty()) {
                 return std::nullopt;
+            }
+            if (target == "sim") {
+                return SessionKey(SimKey{.address = std::string(id)});
             }
             return SessionKey(BleKey{.id = std::string(id)});
         }
@@ -235,6 +247,9 @@ namespace {
 std::string keyText(const SessionKey& key) {
     if (const auto* probe = std::get_if<ProbeKey>(&key)) {
         return "p" + std::to_string(probe->sn);
+    }
+    if (const auto* sim = std::get_if<SimKey>(&key)) {
+        return "s" + sim->address;
     }
     return "b" + std::get<BleKey>(key).id;
 }
@@ -269,6 +284,9 @@ ConsoleFileSink::open(const ConsoleFileConfig& config, const SessionKey& key,
     std::string keySuffix;
     if (const auto* probe = std::get_if<ProbeKey>(&key)) {
         keySuffix = std::to_string(probe->sn);
+    } else if (const auto* sim = std::get_if<SimKey>(&key)) {
+        nameTarget = "sim";
+        keySuffix = simFileId(sim->address);
     } else {
         nameTarget = "ble";
         keySuffix = sanitisedBleId(std::get<BleKey>(key).id);
@@ -645,6 +663,25 @@ Status ConsoleFileSink::continueInNewFile(const FirmwareIdentity& identity,
     return {};
 }
 
+namespace {
+
+// ADR-0128: the J-Link probe lock or the BLE device lock (the sanitised id from the name is a
+// valid BleLock::owner() id: sanitising is idempotent). Plan 0029: a simulator session has no
+// cross-process lock (the simulator serves one client); its files are live only while this
+// process has them open.
+std::optional<ProbeLockOwner> crossProcessOwner(const SessionKey& key,
+                                                const fs::path& lockDirectory) {
+    if (const auto* probe = std::get_if<ProbeKey>(&key)) {
+        return ProbeLock::owner(probe->sn, lockDirectory);
+    }
+    if (const auto* ble = std::get_if<BleKey>(&key)) {
+        return BleLock::owner(ble->id, lockDirectory);
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 void ConsoleFileSink::prune() const {
     std::vector<FileInfo> files;
     std::error_code ec;
@@ -688,12 +725,7 @@ void ConsoleFileSink::prune() const {
         if (!key || !newestSeen.insert(keyText(*key)).second) {
             return false; // not a session file, or not the newest file of its session
         }
-        // ADR-0128: the J-Link probe lock or the BLE device lock (the sanitised id from the name
-        // is a valid BleLock::owner() id: sanitising is idempotent).
-        const std::optional<ProbeLockOwner> owner =
-            std::holds_alternative<ProbeKey>(*key)
-                ? ProbeLock::owner(std::get<ProbeKey>(*key).sn, lockDirectory)
-                : BleLock::owner(std::get<BleKey>(*key).id, lockDirectory);
+        const std::optional<ProbeLockOwner> owner = crossProcessOwner(*key, lockDirectory);
         // A lock of this process: its sessions' files are in the open-files list above.
         return owner.has_value() && owner->pid != ownPid &&
                (!owner->lockedAt || file.modified + lockTimeTolerance >= *owner->lockedAt);

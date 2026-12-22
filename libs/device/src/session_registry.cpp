@@ -25,6 +25,7 @@
 #include <format>
 #include <optional>
 #include <qobject.h>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -91,6 +92,9 @@ const ConsoleSession* SessionRegistry::sessionFor(const SessionKey& key) const {
                     detail::SessionInternals::requestedSerial(*device) == probe->sn);
         }
         const SessionIdentity identity = session->identity();
+        if (const auto* sim = std::get_if<SimKey>(&key)) {
+            return identity.transport == Transport::Sim && identity.id == sim->address;
+        }
         return identity.transport == Transport::Ble && identity.id == std::get<BleKey>(key).id;
     });
     return it == m_sessions.end() ? nullptr : *it;
@@ -115,6 +119,17 @@ Status SessionRegistry::checkAvailable(const std::optional<SessionKey>& key) con
         return std::unexpected(
             makeError(ErrorCode::InternalSessionLimit,
                       std::format("{} of {} sessions are open", m_sessions.size(), maxSessions)));
+    }
+    if (key && std::holds_alternative<SimKey>(*key) && sessionFor(*key) != nullptr) {
+        // Plan 0029: the simulator serves one client; a second session would never connect.
+        const std::string& address = std::get<SimKey>(*key).address;
+        Error error = makeError(ErrorCode::SimConnectFailed,
+                                "the simulator is used by another session of this process");
+        error.message = QCoreApplication::translate(
+                            "hwio::device", "The simulator %1 is already used by this application.")
+                            .arg(toQString(address))
+                            .toStdString();
+        return std::unexpected(std::move(error));
     }
     if (key && std::holds_alternative<BleKey>(*key) && sessionFor(*key) != nullptr) {
         const ble::BleDeviceId& id = std::get<BleKey>(*key).id;

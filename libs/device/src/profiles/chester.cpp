@@ -242,6 +242,7 @@ constinit const DeviceProfile chester{
                 "The passkey is 123456 unless it was changed when the device was configured."),
             .pairingGuide = blePairingGuide,
         },
-    .firmwareDocsUrl = firmwareDocs};
+    .firmwareDocsUrl = firmwareDocs,
+    .sim = SimProfile{.shellPrompt = "fdk:~$ ", .consoleTargetId = "app"}};
 
 } // namespace hwio::device::profiles

@@ -116,6 +116,8 @@ public:
     [[nodiscard]] static std::optional<std::uint32_t> probeSerialOf(std::string_view id);
 
 private:
+    [[nodiscard]] Result<hwio::mcp::tools::DeviceRef>
+    openSim(const hwio::mcp::tools::OpenRequest& request);
     struct Entry {
         std::unique_ptr<device::ConsoleSession> session;
         device::DeviceSession* jlink = nullptr; // non-owning view of `session` (J-Link sessions)

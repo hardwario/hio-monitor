@@ -100,6 +100,7 @@ bool ResponseCollector::endsTheCommand(ErrorCode code) {
     case ErrorCode::BleWriteFailed:
     case ErrorCode::BleWriteTimeout:
     case ErrorCode::BleDisconnected:
+    case ErrorCode::SimDisconnected:
     case ErrorCode::BleNotPaired:
         return true;
     default:

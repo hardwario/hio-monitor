@@ -34,6 +34,10 @@ std::string_view captureEndId(CaptureEnd end) noexcept {
 }
 
 std::string_view shellPromptOf(const ConsoleSession& session) {
+    if (session.identity().transport == Transport::Sim) {
+        const auto& sim = session.profile().sim;
+        return sim ? sim->shellPrompt : std::string_view();
+    }
     if (session.identity().transport == Transport::Ble) {
         const auto& ble = session.profile().ble;
         return ble ? ble->shellPrompt : std::string_view();

@@ -9,11 +9,14 @@
 #include "hwio/device/device_session.h"
 #include "hwio/device/probe_lock.h"
 #include "hwio/device/profile.h"
+#include "hwio/device/session_events.h"
 #include "hwio/device/session_registry.h"
+#include "hwio/device/sim_session.h"
 #include "hwio/hw/jlink/library_locator.h"
 #include "hwio/hw/jlink/probe_enumerator.h"
 #include "hwio/hw/jlink/types.h"
 #include "hwio/hw/nrfutil/nrfutil.h"
+#include "hwio/hw/sim/sim_address.h"
 #include "hwio/mcp/offload.h"
 #include "hwio/mcp/request_context.h"
 #include "hwio/mcp/tools/device_provider.h"
@@ -50,6 +53,7 @@ using hwio::mcp::tools::DeviceEntry;
 using hwio::mcp::tools::DeviceRef;
 
 constexpr std::string_view jlinkPrefix = "jlink:";
+constexpr std::string_view simPrefix = "sim:"; // ADR-0209
 constexpr std::string_view defaultProfileId = "chester";
 
 Error deviceNotOpen(std::string_view id) {
@@ -144,14 +148,15 @@ std::vector<DeviceEntry> CliDeviceProvider::list() {
     std::vector<DeviceEntry> entries;
     entries.reserve(m_sessions.size() + m_probes.size());
     for (const auto& [id, entry] : m_sessions) {
-        entries.push_back(DeviceEntry{.id = id,
-                                      .kind = "jlink",
-                                      .displayName = entry.session->identity().displayName,
-                                      .profileId = std::string(entry.session->profile().id),
-                                      .state = DeviceEntry::State::Open,
-                                      .owner = std::nullopt,
-                                      .connection = entry.session->connection(),
-                                      .openedByMcp = true});
+        entries.push_back(DeviceEntry{
+            .id = id,
+            .kind = std::string(device::transportId(entry.session->identity().transport)),
+            .displayName = entry.session->identity().displayName,
+            .profileId = std::string(entry.session->profile().id),
+            .state = DeviceEntry::State::Open,
+            .owner = std::nullopt,
+            .connection = entry.session->connection(),
+            .openedByMcp = true});
     }
     for (const CachedProbe& probe : m_probes) {
         std::string id = std::format("{}{}", jlinkPrefix, probe.serialNumber);
@@ -290,7 +295,45 @@ void CliDeviceProvider::open(const hwio::mcp::tools::OpenRequest& request,
     done(std::move(opened));
 }
 
+Result<DeviceRef> CliDeviceProvider::openSim(const hwio::mcp::tools::OpenRequest& request) {
+    // Plan 0029 (ADR-0209): "sim:HOST:PORT"; the simulator is always a CHESTER (profile sim).
+    auto address = sim::parseSimAddress(std::string_view(request.id).substr(simPrefix.size()));
+    if (!address) {
+        return std::unexpected(deviceNotOpen(request.id));
+    }
+    const std::string_view profileId =
+        request.profileId.empty() ? defaultProfileId : std::string_view(request.profileId);
+    const device::DeviceProfile* profile = device::ProfileRegistry::find(profileId);
+    if (profile == nullptr || !profile->sim) {
+        Error error = makeError(ErrorCode::UsageInvalidArgument, std::string(profileId));
+        error.message = std::format("The device profile \"{}\" has no simulator.", profileId);
+        return std::unexpected(std::move(error));
+    }
+    auto consoleLog =
+        std::make_shared<device::ConsoleLog>(device::ConsoleLog::defaultCapacityPerChannel);
+    device::SimSessionOptions options;
+    options.profile = profile;
+    options.address = *address;
+    options.autoReconnect = request.autoReconnect.value_or(m_options.autoReconnect);
+    options.consoleLog = consoleLog;
+    options.consoleFileDir = m_options.consoleFileDir;
+    auto session = device::SimSession::open(*m_registry, std::move(options));
+    if (!session) {
+        return std::unexpected(std::move(session).error());
+    }
+    device::SimSession* simSession = session->get();
+    const std::string key = std::format("{}{}", simPrefix, address->text());
+    qCInfo(log::lcMcp).noquote() << "MCP: opened" << toQString(key) << "console file"
+                                 << toQString(toUtf8(simSession->consoleFile()));
+    m_sessions.insert_or_assign(
+        key, Entry{.session = std::move(*session), .jlink = nullptr, .log = std::move(consoleLog)});
+    return DeviceRef{.console = simSession, .jlink = nullptr};
+}
+
 Result<DeviceRef> CliDeviceProvider::openSession(const hwio::mcp::tools::OpenRequest& request) {
+    if (request.id.starts_with(simPrefix)) {
+        return openSim(request);
+    }
     const std::optional<std::uint32_t> serial = probeSerialOf(request.id);
     if (!serial) {
         return std::unexpected(deviceNotOpen(request.id));
