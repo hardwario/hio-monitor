@@ -5,6 +5,7 @@
 
 #include <QCoreApplication>
 #include <QString>
+#include <QtTypes>
 
 #include <algorithm>
 #include <cstddef>
@@ -13,7 +14,6 @@
 #include <format>
 #include <string>
 #include <string_view>
-#include <utility>
 
 namespace hwio::sim {
 

@@ -42,6 +42,18 @@
 
 namespace hwio::gui {
 
+namespace {
+
+// Plan 0029 (ADR-0213): reads the developer/simulator setting; the SettingsStore outlives the tabs.
+std::function<bool()> simulatorSetting(const SettingsStore* settings) {
+    return [settings] {
+        return settings != nullptr &&
+               settings->value(QStringLiteral("developer/simulator")).toBool();
+    };
+}
+
+} // namespace
+
 DeviceTabViewModel::DeviceTabViewModel(TabContext context, QObject* parent)
     : QObject(parent), m_context(std::move(context)),
       m_consoleLog(std::make_shared<device::ConsoleLog>()) {
@@ -63,12 +75,7 @@ DeviceTabViewModel::DeviceTabViewModel(TabContext context, QObject* parent)
         [this](std::uint32_t serial) {
             return m_context.tabUsingProbe ? m_context.tabUsingProbe(serial, this) : -1;
         },
-        [settings = m_context.settings] {
-            // Plan 0029 (ADR-0213): the SettingsStore outlives the tabs.
-            return settings != nullptr &&
-                   settings->value(QStringLiteral("developer/simulator")).toBool();
-        },
-        this);
+        simulatorSetting(m_context.settings), this);
     connect(m_picker, &ProbePickerViewModel::tabActivationRequested, this,
             &DeviceTabViewModel::tabActivationRequested);
     connect(m_picker, &ProbePickerViewModel::connectRequested, this,

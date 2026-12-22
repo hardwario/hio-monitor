@@ -3,10 +3,12 @@
 
 #include "fake_simulator.h"
 #include "hwio/core/error.h"
+#include "hwio/device/console_file_sink.h"
 #include "hwio/device/console_line.h"
 #include "hwio/device/console_session.h"
 #include "hwio/device/profile.h"
 #include "hwio/device/session_events.h"
+#include "hwio/device/session_key.h"
 #include "hwio/device/session_registry.h"
 #include "hwio/device/sim_session.h"
 #include "hwio/hw/sim/sim_address.h"
@@ -18,11 +20,13 @@
 #include <QObject>
 #include <QTcpServer>
 #include <QTemporaryDir>
+#include <QtTypes>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -30,6 +34,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -55,7 +60,7 @@ protected:
                 .lockDirectory = root / "locks",
                 .consoleDirectory = root / "console"};
     }
-    [[nodiscard]] fs::path root() const { return fs::path(m_dir.path().toStdString()); }
+    [[nodiscard]] fs::path root() const { return {m_dir.path().toStdString()}; }
 
     static hwio::device::SimSessionOptions options(quint16 port, bool autoReconnect = false,
                                                    std::optional<fs::path> file = fs::path()) {
@@ -224,7 +229,7 @@ TEST_F(SimSessionTest, ResetReconnectsWithoutAutoReconnect) {
     Lines lines;
     lines.attach(**session);
     ASSERT_TRUE(hwio::device::waitUntilConnected(**session, 5s));
-    ASSERT_TRUE((*session)->reset());
+    ASSERT_TRUE((**session).reset());
     ASSERT_TRUE(waitFor(
         [&] { return !simulator.received().empty() && simulator.received().back().kind == 'R'; }));
     simulator.dropClient(); // the warm reboot closes the connection (ADR-0212)
@@ -258,7 +263,8 @@ TEST_F(SimSessionTest, LossWithoutAutoReconnectStaysDisconnected) {
     simulator.dropClient();
     ASSERT_TRUE(
         waitFor([&] { return (*session)->connection().state == ConnectionState::Disconnected; }));
-    EXPECT_EQ((*session)->connection().error->code, ErrorCode::SimDisconnected);
+    const auto error = (*session)->connection().error;
+    EXPECT_TRUE(error.has_value() && error->code == ErrorCode::SimDisconnected);
     hwio::device::test::spin(300ms);
     EXPECT_EQ(simulator.accepted(), 1);
     ASSERT_TRUE((*session)->reconnect());
@@ -299,8 +305,7 @@ TEST_F(SimSessionTest, ConsoleFileHasBothChannels) {
     EXPECT_NE(text.str().find(" # [00:00:01.000,000] <wrn> app: careful"), std::string::npos);
     EXPECT_NE(text.str().find("simulator 127.0.0.1:"), std::string::npos);
     const auto key = hwio::device::consoleFileSessionKey(file);
-    ASSERT_TRUE(key);
-    EXPECT_TRUE(std::holds_alternative<hwio::device::SimKey>(*key));
+    EXPECT_TRUE(key.has_value() && std::holds_alternative<hwio::device::SimKey>(*key));
 }
 
 TEST_F(SimSessionTest, CloseIsIdempotentAndFreesTheSlot) {

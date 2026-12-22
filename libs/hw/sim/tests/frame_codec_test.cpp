@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -50,7 +51,7 @@ TEST(SimFrameCodec, RejectsOversizeEncode) {
 }
 
 TEST(SimFrameCodec, TerminalIsCutIntoFrames) {
-    const std::string data(hwio::sim::maxFrameData * 2 + 5, 'a');
+    const std::string data((hwio::sim::maxFrameData * 2) + 5, 'a');
     FrameDecoder decoder;
     const auto frames = decoder.feed(bytesOf(hwio::sim::encodeTerminal(data)));
     ASSERT_TRUE(frames);

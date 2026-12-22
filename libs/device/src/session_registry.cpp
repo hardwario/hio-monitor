@@ -25,6 +25,7 @@
 #include <format>
 #include <optional>
 #include <qobject.h>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>

@@ -11,16 +11,17 @@
 #include <QString>
 #include <QTcpSocket>
 #include <QTimer>
+#include <QtTypes>
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <format>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 namespace hwio::sim {
 
@@ -156,7 +157,7 @@ Status SimLink::write(std::string_view bytes) {
             std::format("{} bytes wait to be written to the simulator", m_socket.bytesToWrite())));
     }
     const qint64 written = m_socket.write(bytes.data(), static_cast<qint64>(bytes.size()));
-    if (written != static_cast<qint64>(bytes.size())) {
+    if (std::cmp_not_equal(written, bytes.size())) {
         return std::unexpected(makeError(ErrorCode::SimDisconnected,
                                          std::format("{}: write failed: {}", m_address.text(),
                                                      m_socket.errorString().toStdString())));

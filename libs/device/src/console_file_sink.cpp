@@ -663,6 +663,25 @@ Status ConsoleFileSink::continueInNewFile(const FirmwareIdentity& identity,
     return {};
 }
 
+namespace {
+
+// ADR-0128: the J-Link probe lock or the BLE device lock (the sanitised id from the name is a
+// valid BleLock::owner() id: sanitising is idempotent). Plan 0029: a simulator session has no
+// cross-process lock (the simulator serves one client); its files are live only while this
+// process has them open.
+std::optional<ProbeLockOwner> crossProcessOwner(const SessionKey& key,
+                                                const fs::path& lockDirectory) {
+    if (const auto* probe = std::get_if<ProbeKey>(&key)) {
+        return ProbeLock::owner(probe->sn, lockDirectory);
+    }
+    if (const auto* ble = std::get_if<BleKey>(&key)) {
+        return BleLock::owner(ble->id, lockDirectory);
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 void ConsoleFileSink::prune() const {
     std::vector<FileInfo> files;
     std::error_code ec;
@@ -706,17 +725,7 @@ void ConsoleFileSink::prune() const {
         if (!key || !newestSeen.insert(keyText(*key)).second) {
             return false; // not a session file, or not the newest file of its session
         }
-        // ADR-0128: the J-Link probe lock or the BLE device lock (the sanitised id from the name
-        // is a valid BleLock::owner() id: sanitising is idempotent).
-        // Plan 0029: a simulator session has no cross-process lock (the simulator serves one
-        // client); its files are live only while this process has them open.
-        if (std::holds_alternative<SimKey>(*key)) {
-            return false;
-        }
-        const std::optional<ProbeLockOwner> owner =
-            std::holds_alternative<ProbeKey>(*key)
-                ? ProbeLock::owner(std::get<ProbeKey>(*key).sn, lockDirectory)
-                : BleLock::owner(std::get<BleKey>(*key).id, lockDirectory);
+        const std::optional<ProbeLockOwner> owner = crossProcessOwner(*key, lockDirectory);
         // A lock of this process: its sessions' files are in the open-files list above.
         return owner.has_value() && owner->pid != ownPid &&
                (!owner->lockedAt || file.modified + lockTimeTolerance >= *owner->lockedAt);

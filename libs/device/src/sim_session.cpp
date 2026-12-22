@@ -30,6 +30,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QtCore/qnamespace.h>
+#include <QtCore/qtmetamacros.h>
 #include <QtLogging>
 
 #include <chrono>
@@ -510,7 +511,7 @@ void SimSession::closeNow() {
             m_thread.quit();
             m_thread.wait();
         }
-        m_worker.reset();
+        m_worker = nullptr;
     }
     if (m_registry != nullptr) {
         m_registry->remove(this);

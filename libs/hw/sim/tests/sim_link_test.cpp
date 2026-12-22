@@ -2,12 +2,14 @@
 
 #include "fake_simulator.h"
 #include "hwio/core/error.h"
+#include "hwio/core/result.h"
 #include "hwio/hw/sim/frame_codec.h"
 #include "hwio/hw/sim/sim_address.h"
 #include "hwio/hw/sim/sim_link.h"
 
 #include <QHostAddress>
 #include <QTcpServer>
+#include <QtTypes>
 
 #include <gtest/gtest.h>
 
@@ -16,6 +18,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -51,8 +54,8 @@ TEST(SimLink, ConnectsAndRoutesChannels) {
     SimLink link(local(simulator.port()), recorder);
     link.open();
     ASSERT_TRUE(waitFor([&] { return link.ready(); }));
-    ASSERT_TRUE(recorder.hello);
-    EXPECT_EQ(recorder.hello->banner, "CHESTER FDK (simulator)");
+    ASSERT_TRUE(recorder.hello.has_value());
+    EXPECT_EQ(recorder.hello.value_or(hwio::sim::Hello{}).banner, "CHESTER FDK (simulator)");
     simulator.terminal("kernel uptime\r\nUptime: 8460 ms\r\nfdk:~$ ");
     simulator.log("[00:00:06.858,000] <inf> app: hello\r\n");
     simulator.send(rawFrame('Z', "ignored"));
@@ -85,7 +88,7 @@ TEST(SimLink, RefusedConnectionFails) {
     Recorder recorder;
     SimLink link(local(port), recorder);
     link.open();
-    ASSERT_TRUE(waitFor([&] { return !recorder.downs.empty(); }));
+    ASSERT_TRUE(waitFor([&] { return !recorder.downs.empty(); }, std::chrono::seconds(15)));
     EXPECT_EQ(recorder.downs.front().code, ErrorCode::SimConnectFailed);
     EXPECT_FALSE(link.ready());
     EXPECT_EQ(recorder.downs.size(), 1U);

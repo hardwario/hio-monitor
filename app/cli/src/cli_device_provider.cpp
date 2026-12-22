@@ -9,6 +9,7 @@
 #include "hwio/device/device_session.h"
 #include "hwio/device/probe_lock.h"
 #include "hwio/device/profile.h"
+#include "hwio/device/session_events.h"
 #include "hwio/device/session_registry.h"
 #include "hwio/device/sim_session.h"
 #include "hwio/hw/jlink/library_locator.h"

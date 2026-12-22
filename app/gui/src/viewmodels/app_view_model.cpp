@@ -752,15 +752,53 @@ int AppViewModel::tabUsingProbe(std::uint32_t serial, const DeviceTabViewModel* 
 
 // ---- restore and save (ADR-0061) --------------------------------------------------------------
 
+namespace {
+
+// One tab of the saved list (ADR-0061).
+struct StoredTab {
+    QString profile;
+    QString target;
+    std::uint32_t serial = 0;
+    QString sim; // plan 0029 (ADR-0214): a simulator tab's HOST:PORT (serial 0)
+};
+
+// Appends the saved tab `object` to `entries`; false when it makes the whole list invalid.
+bool appendStoredTab(const QJsonObject& object, bool simulatorEnabled,
+                     std::vector<StoredTab>& entries) {
+    if (const QString sim = object.value(QStringLiteral("sim")).toString(); !sim.isEmpty()) {
+        // ADR-0214: skipped (not invalid) while the developer setting is off.
+        if (std::ranges::any_of(entries,
+                                [&sim](const StoredTab& known) { return known.sim == sim; })) {
+            return false;
+        }
+        if (simulatorEnabled) {
+            entries.push_back(
+                StoredTab{.profile = object.value(QStringLiteral("profile")).toString(),
+                          .target = {},
+                          .serial = 0,
+                          .sim = sim});
+        }
+        return true;
+    }
+    const double serial = object.value(QStringLiteral("sn")).toDouble(0);
+    const bool duplicate = std::ranges::any_of(entries, [serial](const StoredTab& known) {
+        return known.serial == static_cast<std::uint32_t>(serial);
+    });
+    if (serial < 1 || serial > 4294967295.0 || duplicate) {
+        return false;
+    }
+    entries.push_back(StoredTab{.profile = object.value(QStringLiteral("profile")).toString(),
+                                .target = object.value(QStringLiteral("target")).toString(),
+                                .serial = static_cast<std::uint32_t>(serial),
+                                .sim = {}});
+    return true;
+}
+
+} // namespace
+
 void AppViewModel::restoreTabs() {
     m_restoring = true;
-    struct Entry {
-        QString profile;
-        QString target;
-        std::uint32_t serial = 0;
-        QString sim; // plan 0029 (ADR-0214): a simulator tab's HOST:PORT (serial 0)
-    };
-    std::vector<Entry> entries;
+    std::vector<StoredTab> entries;
     const bool simulatorEnabled = m_settings->value(QStringLiteral("developer/simulator")).toBool();
     int current = 0;
     bool valid = true;
@@ -776,44 +814,15 @@ void AppViewModel::restoreTabs() {
             if (!valid) {
                 break;
             }
-            const QJsonObject object = value.toObject();
-            if (const QString sim = object.value(QStringLiteral("sim")).toString();
-                !sim.isEmpty()) {
-                // ADR-0214: skipped (not invalid) while the developer setting is off.
-                const bool duplicate = std::ranges::any_of(
-                    entries, [&sim](const Entry& known) { return known.sim == sim; });
-                if (duplicate) {
-                    valid = false;
-                    break;
-                }
-                if (simulatorEnabled) {
-                    entries.push_back(
-                        Entry{.profile = object.value(QStringLiteral("profile")).toString(),
-                              .target = {},
-                              .serial = 0,
-                              .sim = sim});
-                }
-                continue;
-            }
-            const double serial = object.value(QStringLiteral("sn")).toDouble(0);
-            Entry entry{.profile = object.value(QStringLiteral("profile")).toString(),
-                        .target = object.value(QStringLiteral("target")).toString(),
-                        .serial = 0,
-                        .sim = {}};
-            const bool duplicate = std::ranges::any_of(entries, [serial](const Entry& known) {
-                return known.serial == static_cast<std::uint32_t>(serial);
-            });
-            if (serial < 1 || serial > 4294967295.0 || duplicate) {
+            if (!appendStoredTab(value.toObject(), simulatorEnabled, entries)) {
                 valid = false;
                 break;
             }
-            entry.serial = static_cast<std::uint32_t>(serial);
-            entries.push_back(std::move(entry));
         }
     }
 
     if (valid) {
-        for (const Entry& entry : entries) {
+        for (const StoredTab& entry : entries) {
             std::unique_ptr<DeviceTabViewModel> tab = makeTab();
             const bool configured = entry.sim.isEmpty()
                                         ? tab->configure(entry.profile, entry.target, entry.serial)
@@ -862,7 +871,7 @@ void AppViewModel::saveTabs() {
         }
         tabs.append(QJsonObject{{QStringLiteral("profile"), tab->profileId()},
                                 {QStringLiteral("target"), tab->consoleTargetId()},
-                                {QStringLiteral("sn"), static_cast<double>(*serial)}});
+                                {QStringLiteral("sn"), static_cast<double>(serial.value_or(0))}});
     }
     const QJsonObject root{{QStringLiteral("current"), current}, {QStringLiteral("tabs"), tabs}};
     const QString text = QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Compact));
