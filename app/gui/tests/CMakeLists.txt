@@ -83,6 +83,7 @@ add_executable(hwio_gui_tests
     viewmodels/settings_store_test.cpp
     viewmodels/settings_view_model_test.cpp
     viewmodels/shortcut_registry_test.cpp
+    viewmodels/sim_tab_test.cpp
     viewmodels/single_instance_helper.h
     viewmodels/single_instance_test.cpp
     viewmodels/update_service_test.cpp
@@ -93,6 +94,7 @@ target_include_directories(hwio_gui_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/viewmodels"
     "${PROJECT_SOURCE_DIR}/libs/device/tests"
+    "${PROJECT_SOURCE_DIR}/libs/hw/sim/tests" # fake_simulator.h (plan 0029)
     # hex_builder.h, zip_builder.h, http_fixture.h (plan 0006 tests)
     "${PROJECT_SOURCE_DIR}/libs/firmware/tests")
 target_link_libraries(hwio_gui_tests PRIVATE hwio_gui hwio::miniz Qt6::Test GTest::gmock)

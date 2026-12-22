@@ -32,6 +32,7 @@ Popup {
         }
 
         Switch {
+            visible: !popover.connection.simulator // J-Link only (plan 0029)
             objectName: "autoSpeedSwitch"
             Layout.fillWidth: true
             text: qsTr("Automatic speed")
@@ -40,6 +41,7 @@ Popup {
         }
 
         GridLayout {
+            visible: !popover.connection.simulator // J-Link only (plan 0029)
             Layout.fillWidth: true
             columns: 2
             columnSpacing: Theme.spacingM
@@ -109,6 +111,7 @@ Popup {
         }
 
         Switch {
+            visible: !popover.connection.simulator // J-Link only (plan 0029)
             objectName: "resetOnOpenSwitch"
             Layout.fillWidth: true
             text: qsTr("Reset on connect")

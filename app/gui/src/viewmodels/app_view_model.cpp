@@ -325,6 +325,11 @@ void AppViewModel::registerShellKeys(SettingsStore& store) {
                    .type = QMetaType::QString,
                    .defaultValue = QString(),
                    .validator = validators::maxLength(512)},
+        // Plan 0029 (ADR-0213): offer the "Simulator" device in the picker (developers only).
+        SettingKey{.path = QStringLiteral("developer/simulator"),
+                   .type = QMetaType::Bool,
+                   .defaultValue = false,
+                   .validator = {}},
     };
     store.registerKeys(keys);
 }
@@ -753,8 +758,10 @@ void AppViewModel::restoreTabs() {
         QString profile;
         QString target;
         std::uint32_t serial = 0;
+        QString sim; // plan 0029 (ADR-0214): a simulator tab's HOST:PORT (serial 0)
     };
     std::vector<Entry> entries;
+    const bool simulatorEnabled = m_settings->value(QStringLiteral("developer/simulator")).toBool();
     int current = 0;
     bool valid = true;
     const QString stored = m_settings->value(tabsKey).toString();
@@ -770,10 +777,29 @@ void AppViewModel::restoreTabs() {
                 break;
             }
             const QJsonObject object = value.toObject();
+            if (const QString sim = object.value(QStringLiteral("sim")).toString();
+                !sim.isEmpty()) {
+                // ADR-0214: skipped (not invalid) while the developer setting is off.
+                const bool duplicate = std::ranges::any_of(
+                    entries, [&sim](const Entry& known) { return known.sim == sim; });
+                if (duplicate) {
+                    valid = false;
+                    break;
+                }
+                if (simulatorEnabled) {
+                    entries.push_back(
+                        Entry{.profile = object.value(QStringLiteral("profile")).toString(),
+                              .target = {},
+                              .serial = 0,
+                              .sim = sim});
+                }
+                continue;
+            }
             const double serial = object.value(QStringLiteral("sn")).toDouble(0);
             Entry entry{.profile = object.value(QStringLiteral("profile")).toString(),
                         .target = object.value(QStringLiteral("target")).toString(),
-                        .serial = 0};
+                        .serial = 0,
+                        .sim = {}};
             const bool duplicate = std::ranges::any_of(entries, [serial](const Entry& known) {
                 return known.serial == static_cast<std::uint32_t>(serial);
             });
@@ -789,7 +815,10 @@ void AppViewModel::restoreTabs() {
     if (valid) {
         for (const Entry& entry : entries) {
             std::unique_ptr<DeviceTabViewModel> tab = makeTab();
-            if (!tab->configure(entry.profile, entry.target, entry.serial)) {
+            const bool configured = entry.sim.isEmpty()
+                                        ? tab->configure(entry.profile, entry.target, entry.serial)
+                                        : tab->configureSim(entry.profile, entry.sim);
+            if (!configured) {
                 valid = false;
                 break;
             }
@@ -820,11 +849,16 @@ void AppViewModel::saveTabs() {
     for (int i = 0; i < m_tabs->count(); ++i) {
         const DeviceTabViewModel* tab = m_tabs->at(i);
         const std::optional<std::uint32_t> serial = tab->probeSerial();
-        if (tab->choosing() || !serial) {
+        if (tab->choosing() || (!serial && !tab->simulator())) {
             continue;
         }
         if (i == m_currentTab || (m_currentTab == m_tabs->settingsRow() && i == m_lastDeviceTab)) {
             current = static_cast<int>(tabs.size());
+        }
+        if (tab->simulator()) {
+            tabs.append(QJsonObject{{QStringLiteral("profile"), tab->profileId()},
+                                    {QStringLiteral("sim"), tab->simAddress()}});
+            continue;
         }
         tabs.append(QJsonObject{{QStringLiteral("profile"), tab->profileId()},
                                 {QStringLiteral("target"), tab->consoleTargetId()},

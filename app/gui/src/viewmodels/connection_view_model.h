@@ -76,6 +76,8 @@ class ConnectionViewModel : public QObject {
 
     Q_PROPERTY(QString probeLabel READ probeLabel NOTIFY probeChanged)
     Q_PROPERTY(QString serial READ serial NOTIFY probeChanged)
+    // Plan 0029 (ADR-0214): a simulator tab (no J-Link options).
+    Q_PROPERTY(bool simulator READ simulator NOTIFY probeChanged)
     Q_PROPERTY(QString targetId READ targetId WRITE setTargetId NOTIFY targetChanged)
     Q_PROPERTY(QString targetTitle READ targetTitle NOTIFY targetChanged)
     // [{id, label (= id, 0021 ADR-0168), title}]
@@ -160,6 +162,9 @@ public:
     [[nodiscard]] const ConnectionOptions& options() const noexcept { return m_options; }
     // Loads the options of the probe (remembered or the defaults of `target`).
     void loadOptions(std::optional<std::uint32_t> serial, const device::TargetProfile& target);
+    // Plan 0029: the simulator address the device bar shows; empty = a J-Link tab.
+    void setSimulator(const QString& address);
+    [[nodiscard]] bool simulator() const noexcept { return !m_simAddress.isEmpty(); }
     // Marks the probe as recently used (LRU) when its options are remembered.
     void touchRememberedProbe();
     void setProduct(const QString& product);
@@ -190,6 +195,7 @@ private:
     SettingsStore* m_settings; // non-owning, owned by AppViewModel (outlives the tabs)
     ConnectionOptions m_options;
     std::optional<std::uint32_t> m_serial;
+    QString m_simAddress; // plan 0029: non-empty in a simulator tab
     bool m_remembered = false; // the probe has stored options
     QString m_product;
     std::optional<device::ConnectionEvent> m_connection;

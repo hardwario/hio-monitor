@@ -114,9 +114,11 @@ Rectangle {
                 required property string pageId
                 required property string title
                 required property bool isGlobal
+                required property bool needsJLink
                 required iconName
 
-                visible: !pageItem.isGlobal
+                // Plan 0029 (ADR-0214): a simulator tab hides the pages that need a J-Link.
+                visible: !pageItem.isGlobal && !(pageItem.needsJLink && rail.tab !== null && rail.tab.simulator)
                 text: pageItem.title
                 shortcutId: "page." + pageItem.pageId
                 enabled: rail.tab !== null && rail.tab.state !== DeviceTabViewModel.ChoosingDevice

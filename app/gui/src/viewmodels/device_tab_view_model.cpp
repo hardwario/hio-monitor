@@ -11,9 +11,11 @@
 #include "hwio/device/device_session.h"
 #include "hwio/device/profile.h"
 #include "hwio/device/session_events.h"
+#include "hwio/device/sim_session.h"
 #include "hwio/device/shell_query.h"
 #include "hwio/hw/jlink/library_locator.h"
 #include "hwio/hw/nrfutil/nrfutil.h"
+#include "hwio/hw/sim/sim_address.h"
 #include "settings_store.h"
 #include "viewmodels/connection_view_model.h"
 #include "viewmodels/page_registry.h"
@@ -61,6 +63,11 @@ DeviceTabViewModel::DeviceTabViewModel(TabContext context, QObject* parent)
         [this](std::uint32_t serial) {
             return m_context.tabUsingProbe ? m_context.tabUsingProbe(serial, this) : -1;
         },
+        [settings = m_context.settings] {
+            // Plan 0029 (ADR-0213): the SettingsStore outlives the tabs.
+            return settings != nullptr &&
+                   settings->value(QStringLiteral("developer/simulator")).toBool();
+        },
         this);
     connect(m_picker, &ProbePickerViewModel::tabActivationRequested, this,
             &DeviceTabViewModel::tabActivationRequested);
@@ -68,6 +75,12 @@ DeviceTabViewModel::DeviceTabViewModel(TabContext context, QObject* parent)
             [this](std::uint32_t serial, const QString& product, const QString& profileId,
                    const QString& targetId) {
                 if (configure(profileId, targetId, serial, product)) {
+                    connectDevice();
+                }
+            });
+    connect(m_picker, &ProbePickerViewModel::simulatorConnectRequested, this,
+            [this](const QString& profileId, const QString& address) {
+                if (configureSim(profileId, address)) {
                     connectDevice();
                 }
             });
@@ -88,6 +101,7 @@ DeviceTabViewModel::DeviceTabViewModel(TabContext context, QObject* parent)
             }
             m_pageViewModels.append(viewModel);
             m_pageIds.append(page.id);
+            m_pageNeedsJLink.append(page.needsJLink);
             if (m_currentPage.isEmpty()) {
                 m_currentPage = page.id;
             }
@@ -102,15 +116,23 @@ DeviceTabViewModel::State DeviceTabViewModel::state() const { return m_state; }
 bool DeviceTabViewModel::hasError() const { return m_hasError; }
 
 QString DeviceTabViewModel::title() const {
-    if (m_choosing || !m_serial) {
+    if (m_choosing || (!m_serial && !m_simAddress)) {
         return tr("New device");
     }
     const QString name = m_profile != nullptr ? toQString(m_profile->displayName) : QString();
+    if (m_simAddress) {
+        return tr("%1 · simulator %2").arg(name, *m_simAddress);
+    }
     return QStringLiteral("%1 %2 · %3").arg(name, m_targetId).arg(*m_serial);
 }
 
+bool DeviceTabViewModel::pageAvailable(const QString& pageId) const {
+    const auto index = m_pageIds.indexOf(pageId);
+    return index >= 0 && !(m_simAddress && m_pageNeedsJLink.at(index));
+}
+
 void DeviceTabViewModel::setCurrentPage(const QString& pageId) {
-    if (pageId == m_currentPage || !m_pageIds.contains(pageId)) {
+    if (pageId == m_currentPage || !pageAvailable(pageId)) {
         return;
     }
     m_currentPage = pageId;
@@ -130,7 +152,9 @@ QObject* DeviceTabViewModel::pageViewModel(const QString& pageId) const {
     return index >= 0 ? m_pageViewModels.at(index) : nullptr;
 }
 
-device::DeviceSession* DeviceTabViewModel::session() const { return m_session.get(); }
+device::DeviceSession* DeviceTabViewModel::session() const { return m_jlink; }
+
+device::ConsoleSession* DeviceTabViewModel::consoleSession() const { return m_session.get(); }
 
 const device::DeviceProfile& DeviceTabViewModel::profile() const { return *m_profile; }
 
@@ -152,12 +176,14 @@ bool DeviceTabViewModel::configure(const QString& profileId, const QString& targ
         qCWarning(lcGui) << "Tab: unknown configuration" << profileId << targetId << serial;
         return false;
     }
-    if (m_session && m_serial != serial) {
+    if (m_session && (m_serial != serial || m_simAddress)) {
         releaseSession();
     }
     m_profile = profile;
     m_targetId = targetId;
     m_serial = serial;
+    m_simAddress.reset();
+    m_connection->setSimulator(QString());
     m_product = product;
     m_choosing = false;
     m_connection->setProduct(product);
@@ -170,7 +196,48 @@ bool DeviceTabViewModel::configure(const QString& profileId, const QString& targ
     return true;
 }
 
+bool DeviceTabViewModel::configureSim(const QString& profileId, const QString& address) {
+    const device::DeviceProfile* profile = device::ProfileRegistry::find(toStdString(profileId));
+    const QString trimmed = address.trimmed();
+    if (profile == nullptr || !profile->sim || trimmed.isEmpty() ||
+        device::findTarget(*profile, profile->sim->consoleTargetId) == nullptr) {
+        qCWarning(lcGui) << "Tab: unknown simulator configuration" << profileId << address;
+        return false;
+    }
+    if (m_session && m_simAddress != trimmed) {
+        releaseSession();
+    }
+    m_profile = profile;
+    m_targetId = toQString(profile->sim->consoleTargetId);
+    m_serial.reset();
+    m_simAddress = trimmed;
+    m_product.clear();
+    m_choosing = false;
+    m_connection->setSimulator(trimmed);
+    m_connection->loadOptions(std::nullopt,
+                              *device::findTarget(*profile, profile->sim->consoleTargetId));
+    m_connection->setOpenError(std::nullopt);
+    m_picker->setActive(false);
+    if (!pageAvailable(m_currentPage) && !m_pageIds.isEmpty()) {
+        // ADR-0214: a J-Link page is hidden in a simulator tab; the first available one shows.
+        for (const QString& id : m_pageIds) {
+            if (pageAvailable(id)) {
+                m_currentPage = id;
+                currentPageChanged(); // signal
+                break;
+            }
+        }
+    }
+    titleChanged();         // signal
+    configurationChanged(); // signal
+    updateState();
+    return true;
+}
+
 void DeviceTabViewModel::setConsoleTarget(const QString& targetId) {
+    if (m_simAddress) {
+        return; // the simulator has one console target (SimProfile::consoleTargetId)
+    }
     if (targetId == m_targetId || isBusy() || (m_session && !sessionFailed()) ||
         m_profile == nullptr) {
         return;
@@ -199,9 +266,15 @@ Status DeviceTabViewModel::ensureSession(bool connectTarget) {
     if (m_busy) {
         return std::unexpected(makeError(ErrorCode::InternalBusy, "the tab is busy"));
     }
+    if (m_simAddress && !connectTarget) {
+        // A probe-only session (a wizard's Diagnose) needs a J-Link (ADR-0214).
+        return std::unexpected(
+            makeError(ErrorCode::UsageInvalidArgument, "the simulator has no probe"));
+    }
     if (m_session && !sessionFailed()) {
         // M4 (ADR-0069): a probe-only session is promoted when a page needs the target.
-        if (connectTarget && m_session->connection().state == device::ConnectionState::ProbeOpen) {
+        if (connectTarget && m_jlink != nullptr &&
+            m_session->connection().state == device::ConnectionState::ProbeOpen) {
             return promoteSession();
         }
         return {};
@@ -215,7 +288,10 @@ Status DeviceTabViewModel::promoteSession() {
     const device::TargetProfile* target =
         m_profile != nullptr ? device::findTarget(*m_profile, toStdString(m_targetId)) : nullptr;
     const bool attachRtt = target != nullptr && !target->rttTerminal.empty();
-    return m_session->startConnection(attachRtt);
+    if (m_jlink == nullptr) {
+        return std::unexpected(makeError(ErrorCode::InternalUnexpected, "not a J-Link session"));
+    }
+    return m_jlink->startConnection(attachRtt);
 }
 
 void DeviceTabViewModel::openWizard(const QString& wizardId) {
@@ -225,6 +301,9 @@ void DeviceTabViewModel::openWizard(const QString& wizardId) {
 }
 
 Status DeviceTabViewModel::openSession(bool connectTarget) {
+    if (m_simAddress) {
+        return openSimSession(); // a simulator session always connects (no probe-only mode)
+    }
     if (m_choosing || !m_serial || m_profile == nullptr) {
         return std::unexpected(makeError(ErrorCode::UsageInvalidArgument, "no probe chosen"));
     }
@@ -274,7 +353,45 @@ Status DeviceTabViewModel::openSession(bool connectTarget) {
     if (!opened) {
         return std::unexpected(std::move(opened).error());
     }
-    m_session = std::move(*opened);
+    device::DeviceSession* jlink = opened->get();
+    adoptSession(std::move(*opened), jlink);
+    m_connection->touchRememberedProbe();
+    return {};
+}
+
+// Plan 0029 (ADR-0214): a SimSession on the tab's address (no J-Link library needed).
+Status DeviceTabViewModel::openSimSession() {
+    if (m_choosing || !m_simAddress || m_profile == nullptr || !m_profile->sim) {
+        return std::unexpected(makeError(ErrorCode::UsageInvalidArgument, "no simulator chosen"));
+    }
+    if (m_context.registry == nullptr) {
+        return std::unexpected(makeError(ErrorCode::InternalUnexpected, "no session registry"));
+    }
+    auto address = sim::parseSimAddress(toStdString(*m_simAddress));
+    if (!address) {
+        return std::unexpected(std::move(address).error());
+    }
+    const ConnectionOptions& options = m_connection->options();
+    device::SimSessionOptions sessionOptions;
+    sessionOptions.profile = m_profile;
+    sessionOptions.address = *address;
+    sessionOptions.autoReconnect = options.autoReconnect;
+    if (!options.logToFile) {
+        sessionOptions.consoleFile = std::filesystem::path();
+    }
+    sessionOptions.consoleLog = m_consoleLog;
+    auto opened = device::SimSession::open(*m_context.registry, std::move(sessionOptions));
+    if (!opened) {
+        return std::unexpected(std::move(opened).error());
+    }
+    adoptSession(std::move(*opened), nullptr);
+    return {};
+}
+
+void DeviceTabViewModel::adoptSession(std::unique_ptr<device::ConsoleSession> session,
+                                      device::DeviceSession* jlink) {
+    m_session = std::move(session);
+    m_jlink = jlink;
     m_queries->setSession(m_session.get());
     // Plan 0028 (D7): `info show` on every Connected (0021 ADR-0166), the console file name.
     m_infoWatcher = std::make_unique<device::DeviceInfoWatcher>(*m_session, *m_queries);
@@ -288,16 +405,14 @@ Status DeviceTabViewModel::openSession(bool connectTarget) {
             m_lastIdentity = m_session->adoptedIdentity();
         }
     });
-    connect(m_session.get(), &device::DeviceSession::connectionChanged, this,
+    connect(m_session.get(), &device::ConsoleSession::connectionChanged, this,
             &DeviceTabViewModel::onConnectionChanged);
-    connect(m_session.get(), &device::DeviceSession::warning, this,
+    connect(m_session.get(), &device::ConsoleSession::warning, this,
             [this](const Error& warning) { m_connection->setWarning(warning); });
-    m_connection->touchRememberedProbe();
     m_connection->setOpenError(std::nullopt);
     m_connection->setConnection(m_session->connection());
     sessionChanged(); // signal
     updateState();
-    return {};
 }
 
 void DeviceTabViewModel::releaseSession() {
@@ -311,6 +426,7 @@ void DeviceTabViewModel::releaseSession() {
     // library copy under the process-wide load lock (ADR-0093): this can wait for a library load
     // of the probe scanner in progress (review S19, see probe_scanner.h).
     m_session->close();
+    m_jlink = nullptr;
     m_retiredSessions.push_back(std::move(m_session));
     QMetaObject::invokeMethod(this, [this] { m_retiredSessions.clear(); }, Qt::QueuedConnection);
     m_connection->setConnection(std::nullopt);
@@ -328,7 +444,7 @@ void DeviceTabViewModel::connectDevice() {
             current == device::ConnectionState::Connecting) {
             return;
         }
-        if (current == device::ConnectionState::ProbeOpen) {
+        if (current == device::ConnectionState::ProbeOpen && m_jlink != nullptr) {
             // M4 (ADR-0069): promote the probe-only session; the probe lock stays held.
             Status promoted = promoteSession();
             if (promoted) {
@@ -391,6 +507,10 @@ void DeviceTabViewModel::chooseAnotherProbe() {
     }
     releaseSession();
     m_lastIdentity.reset(); // plan 0028 (D14): another device
+    if (m_simAddress) {
+        m_simAddress.reset();
+        m_connection->setSimulator(QString());
+    }
     m_connection->setOpenError(std::nullopt);
     m_choosing = true;
     titleChanged();         // signal
@@ -422,7 +542,7 @@ void DeviceTabViewModel::onConnectionChanged(const device::ConnectionEvent& even
         // A fatally stopped session is released on the next event-loop turn (never inside its own
         // signal): the probe lock, the library copy and the registry slot are freed, so another
         // program (hwio) can use the probe. Its error stays in the ConnectionViewModel (S18).
-        const QPointer<device::DeviceSession> failed(m_session.get());
+        const QPointer<device::ConsoleSession> failed(m_session.get());
         QMetaObject::invokeMethod(
             this,
             [this, failed] {
@@ -552,7 +672,8 @@ void DeviceTabViewModel::shutdown() {
     }
     if (m_session) {
         // Pages drop their pointers on sessionChanged (contract), before the session is deleted.
-        std::unique_ptr<device::DeviceSession> session = std::move(m_session);
+        std::unique_ptr<device::ConsoleSession> session = std::move(m_session);
+        m_jlink = nullptr;
         session->disconnect(this);
         m_queries->setSession(nullptr);
         resetInfoWatcher();

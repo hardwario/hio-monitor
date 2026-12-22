@@ -38,6 +38,8 @@ QVariant PageListModel::data(const QModelIndex& index, int role) const {
         return page.qml;
     case GlobalRole:
         return page.global;
+    case NeedsJLinkRole:
+        return page.needsJLink;
     default:
         return {};
     }
@@ -48,7 +50,8 @@ QHash<int, QByteArray> PageListModel::roleNames() const {
             {TitleRole, "title"},
             {IconRole, "iconName"},
             {QmlRole, "qmlUrl"},
-            {GlobalRole, "isGlobal"}};
+            {GlobalRole, "isGlobal"},
+            {NeedsJLinkRole, "needsJLink"}};
 }
 
 QString PageListModel::title(const QString& pageId) const {

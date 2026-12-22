@@ -3,7 +3,7 @@
 - **Status:** In progress (approved 2026-12-22, Hynek Moravec)
 - **Milestone:** M?
 - **Author:** Hynek Moravec (draft by Claude)
-- **Related ADRs:** ADR-0079 (ConsoleSession / transports), ADR-0031 (session worker), ADR-0004 (backend Qt modules); decisions ADR-0208 – ADR-0213
+- **Related ADRs:** ADR-0079 (ConsoleSession / transports), ADR-0031 (session worker), ADR-0004 (backend Qt modules); decisions ADR-0208 – ADR-0214
 - **Depends on:** CHESTER FDK simulator (chester/fdk branch `hynek-simul`, MR !7)
 
 ## Context
@@ -71,12 +71,13 @@ Bounds: frame ≤ 1024 B, rx queue as J-Link session queue (ADR-0031 limits).
 | 4. Launch the simulator from the app | no (connect only); yes (path + args, process owned by session) | no, connect only | ADR-0211 |
 | 5. Reset semantics | warm reboot in process; restart process (only with 4) | warm reboot in process | ADR-0212 |
 | 6. Show in release builds | always; developer setting only | developer setting only | ADR-0213 |
+| 7. GUI tab (2026-12-22) | picker row vs. button; hide vs. disable J-Link pages; restore; session API | picker row + HOST:PORT field; hide; restore; ConsoleSession + J-Link view | ADR-0214 |
 
 ## Implementation steps
 
 - [ ] FDK: console socket in `subsys/fdk/sim` (shell + log backends, `--console-port`), tests in `tools/sim`
 - [x] Monitor: `libs/hw/sim` SimLink + frame codec + unit tests
-- [ ] Monitor: `SimSession`, `Transport::Sim`, registry (done), device picker entry (open: GUI view models are DeviceSession-only)
+- [x] Monitor: `SimSession`, `Transport::Sim`, registry, device picker entry (GUI on ConsoleSession, ADR-0214)
 - [x] Monitor: CLI option, MCP transport kind (CLI on `chester app console|command`, ADR-0209)
 - [ ] Docs (en + cs strings), ADRs for the decisions above
 
